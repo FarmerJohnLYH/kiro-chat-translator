@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/FarmerJohnLYH/kiro-chat-translator/main/media/icon.png" width="96" height="96" alt="Kiro Chat Translator">
+
 # Kiro Chat Translator · 中文翻译
 
 [Open VSX](https://open-vsx.org/extension/YuanhaoLiu/kiro-chat-translator) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=YuanhaoLiu.kiro-chat-translator) · [GitHub](https://github.com/FarmerJohnLYH/kiro-chat-translator)

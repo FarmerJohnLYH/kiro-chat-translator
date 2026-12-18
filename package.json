@@ -6,6 +6,7 @@
   "publisher": "YuanhaoLiu",
   "private": true,
   "license": "MIT",
+  "icon": "media/icon.png",
   "repository": { "type": "git", "url": "https://github.com/FarmerJohnLYH/kiro-chat-translator.git" },
   "bugs": { "url": "https://github.com/FarmerJohnLYH/kiro-chat-translator/issues" },
   "homepage": "https://github.com/FarmerJohnLYH/kiro-chat-translator#readme",
