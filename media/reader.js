@@ -13,7 +13,7 @@
     el(id).onclick = () => send(id);
   }
   el('history').onclick = () => send('pick');
-  el('engine').onclick = () => send('settings');
+  el('engine').onclick = () => send('models');
 
   // Both HTML documents were independently rendered by the extension. Do not
   // concatenate untrusted markdown or model output into an HTML template.
@@ -82,7 +82,9 @@
     state = value;
     el('title').textContent = value.title || 'Kiro 回复';
     el('pick').title = value.title ? value.title + ' · 选择其他回复' : '选择其他回复';
-    el('engine').textContent = value.engine;
+    el('engine').textContent = value.engine + ' ⌄';
+    el('engine').title = value.engine + ' · 选择翻译模型或实测排序';
+    el('engine').disabled = !!value.busy;
     el('notice').textContent = value.notice || '';
     el('notice').className = value.failed ? 'error' : '';
     el('actions').hidden = !!value.busy || !!value.zh;

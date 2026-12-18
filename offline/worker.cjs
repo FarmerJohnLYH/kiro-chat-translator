@@ -81,6 +81,11 @@ const terms = new Map(Object.entries({
   'on the stack': '栈上', 'on the heap': '堆上', 'callback': '回调函数', 'root mean square': '均方根', 'frequency of interest': '关注的频率',
   'aliasing': '混叠', 'hash table': '哈希表', 'stack': '栈', 'heap': '堆',
   'low latency': '低延迟', 'sampling frequency': '采样频率', 'input buffer': '输入缓冲区',
+  'echo cancellation': '回声消除', 'echo canceller': '回声消除器', 'echo canceler': '回声消除器',
+  'audio filter': '音频滤波器', 'adaptive filter': '自适应滤波器', 'digital filter': '数字滤波器',
+  'notch filter': '陷波滤波器', 'filter coefficients': '滤波器系数', 'cutoff frequency': '截止频率',
+  'connection timeout': '连接超时', 'request timeout': '请求超时', 'read timeout': '读取超时',
+  'write timeout': '写入超时', 'timeout': '超时', 'timed out': '已超时',
   'noise suppression': '噪声抑制', 'automatic gain control': '自动增益控制',
   'extension host': '扩展宿主', 'error handling': '错误处理', 'return value': '返回值',
   where: '其中', when: '当', if: '如果', then: '则', let: '设', the: '该', an: '一个',
@@ -148,11 +153,62 @@ const engineeringTerms = [
   return [word, pattern, replacement];
 });
 
+// A filter can also be a camera effect, a query predicate or a physical
+// object. Require signal-processing context before changing a noun.
+function correctAudio(source, value) {
+  const dsp = /\b(?:audio|signal|waveform|frequency|frequencies|noise|phase|microphone|speech|acoustic|echo|samples?|sampling|downsampling|fir|iir|dsp|hz|khz|gain|db|digital filter|adaptive filter|filter coefficients|(?:low|high|band) ?pass|notch filter)\b/;
+  const other = /\b(?:water|air|dust|coffee|oil|fuel|image|photo|color|camera lens|pixels?|spam|emails?|inbox|query|list|files?|rows?|results?)\b/;
+  if (/\bfilters?\b/.test(source) && dsp.test(source) && !other.test(source)) {
+    value = value.replace(/滤镜|滤网|滤光片|过滤器|滤清器|筛选器/g, '滤波器');
+    if (source.includes('notch filter')) value = value.replace(/缺口滤波器/g, '陷波滤波器');
+    if (source.includes('fir filter')) value = value.replace(/FIL(?=\s*滤波器)/g, 'FIR');
+    if (source.includes('dc offset')) value = value.replace(/直流电偏移/g, '直流偏置');
+    if (source.includes('phase')) value = value.replace(/信号的阶段/g, '信号的相位');
+    if (source.includes('attenuat')) value = value.replace(/减重(?=[语音信号高低])/g, '衰减');
+    if (source.includes('weights')) value = value.replace(/重量/g, '权重');
+  }
+  if (/\becho cancell?(?:ation|ers?)\b/.test(source)) {
+    value = value.replace(/(?:回[声音波]|echo)\s*(?:取消|消除)|取消\s*(?:回[声波音]|echo)/gi, '回声消除');
+    if (source.includes('echo cancellation') && !/\b(?:mute|muting|silencer)\b/.test(source)) {
+      value = value.replace(/失音器/g, '回声消除');
+    }
+  }
+  if (/\bcancels? (?:the )?echo\b/.test(source)) value = value.replace(/取消回[声音波]/g, '消除回声');
+  return value;
+}
+
+function correctTimeout(source, value) {
+  // Keep latency measurements distinct from deadline settings in comparisons.
+  if (/\b(?:connect(?:ion)?|request) time ?out\b/.test(source) &&
+      !/\b(?:connect(?:ion)?|request) time\b(?! out\b)/.test(source)) {
+    if (/\bconnect(?:ion)? time ?out\b/.test(source)) value = value.replace(/连接(?:时间|时限)(?!超时)/g, '连接超时时间');
+    if (/\brequest time ?out\b/.test(source)) value = value.replace(/请求(?:时间|时限)(?!超时)/g, '请求超时时间');
+  }
+  if (/\b(?:connection|request|socket|operation) (?:has )?time[ds]? out\b/.test(source) &&
+      !/\b(?:cancel\w*|terminat\w*|aborted|clos\w*|shut|disconnect\w*|dropped|lost)\b/.test(source) && !value.includes('超时')) {
+    value = value.replace(/(连接|请求|套接字|操作)(已|将|会)?过时/g, '$1$2超时');
+    value = value.replace(/(?:被)?(?:取消|终止)(?=了|[。，,]|$)/, '超时');
+    if (/\b(?:connection|socket)\b/.test(source) && !value.includes('超时')) {
+      value = value.replace(/(?:断开|中断|(?<=[就已会后接然])(?:断|关闭))(?=了|[。，,？?]|$)/, '超时');
+    }
+    if (source.includes('operation timed out')) value = value.replace(/手术/, '操作');
+  }
+  return value;
+}
+
 function correctTerms(english, chinese) {
   const normalized = english.toLowerCase().replace(/-/g, ' ');
   for (const [source, pattern, translated] of engineeringTerms) {
     if (normalized.includes(source)) chinese = chinese.replace(pattern, translated);
   }
+  if (normalized.includes('filter') || normalized.includes('echo')) chinese = correctAudio(normalized, chinese);
+  if (normalized.includes('time')) chinese = correctTimeout(normalized, chinese);
+  if (/\bssh sessions?\b/.test(normalized)) chinese = chinese.replace(/(SSH\s*)(?:会议|会期|课程)/gi, '$1会话');
+  if (/\b(?:drop(?:s|ped|ping)? frames?|frame drops?)\b/.test(normalized) &&
+      /\b(?:codec|decoder|encoder|video|audio|rtp|buffer|fps|stream)\b/.test(normalized)) {
+    chinese = chinese.replace(/(?:掉落|丢掉|下降)帧/g, '丢帧');
+  }
+  if (normalized.includes('time domain')) chinese = chinese.replace(/时间域/g, '时域');
   if (/\bon the stack\b/i.test(english) && !/栈/.test(chinese)) {
     if (!/\bheap\b/i.test(english)) chinese = chinese.replace(/堆上/g, '栈上');
     else if (/\bon the stack instead of the heap\b/i.test(english)) {

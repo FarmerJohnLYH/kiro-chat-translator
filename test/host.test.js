@@ -13,6 +13,8 @@ async function harness(t) {
   const options = {sessionsRoot: await fs.mkdtemp(path.join(os.tmpdir(),'kiro-zh-')), provider:'offline',
     endpoint:'http://127.0.0.1:11434/v1', model:'llm'};
   const commands = new Map();
+  const state = new Map(), secrets = new Map();
+  const channel = {clear(){this.log='';}, appendLine(s){this.log += s;},show(){},dispose(){}};
   const events = [];
   const subs = [];
   const stop = {dispose(){}};
@@ -23,12 +25,13 @@ async function harness(t) {
   };
   const view = { webview, visible:true, onDidDispose(){return stop;} };
   const fake = {
+    state, secrets, channel, ConfigurationTarget:{Global:1}, ProgressLocation:{Notification:1},
     Uri:{ joinPath:path.join }, extensions:{getExtension(){return {};}},
     env:{appName:'Kiro', clipboard:{async readText(){throw Error('unexpected clipboard access');}}},
     workspace:{
       workspaceFolders:[{uri:{fsPath:'/projects/alpha'}}],
       onDidChangeConfiguration(){return stop;},
-      getConfiguration(){return { inspect(k){return { globalValue:options[k],workspaceValue:'https://wrong.example' };} };}
+      getConfiguration(){return { async update(k,v,where){assert.equal(where,1);options[k]=v;},inspect(k){return { globalValue:options[k],workspaceValue:'https://wrong.example' };} };}
     },
     window:{
       registerWebviewViewProvider(name,provider){
@@ -36,6 +39,9 @@ async function harness(t) {
         this.resolve = () => { provider.resolveWebviewView(view); return webview.receive({type:'ready'}); };
         return stop;
       },
+      showInformationMessage(){},
+      async withProgress(cfg,fn){await fn({report(){}},{onCancellationRequested(){return stop;}});},
+      createOutputChannel(){return channel;},
       async showQuickPick(){throw Error('unexpected selection');},
       async showWarningMessage(){throw Error('unexpected network consent');}
     },
@@ -56,7 +62,8 @@ async function harness(t) {
     delete require.cache[entry];
     ext = require(entry);
   } finally { Module._load = actualLoad; }
-  ext.activate({extensionPath:root, extensionUri:root, subscriptions:subs});
+  ext.activate({extensionPath:root, extensionUri:root, subscriptions:subs, secrets:{get:k=>secrets.get(k),store:(k,v)=>secrets.set(k,v),delete:k=>secrets.delete(k)},
+    globalState:{get:k=>state.get(k),update:(k,v)=>state.set(k,v)}});
   t.after(async () => { for (const d of subs) d.dispose(); ext.deactivate(); await fs.rm(options.sessionsRoot,{recursive:true,force:true}); });
   async function save(id, text) {
     const dir = path.join(options.sessionsRoot,'3b0ff746da6011d1',id);
@@ -154,4 +161,80 @@ test('contextual translation keeps negation, exact names and formulas', async t 
   assert.match(out.zh, /<strong>时间复杂度<\/strong>/);
   assert.doesNotMatch(out.zh,/QX[A-Z]|拨打/);
   assert.equal((out.zh.match(/class="katex"/g)||[]).length,2);
+});
+
+test('reader model selection retranslates the exact last reply, authorizes destination and protects math',async t=>{
+  const {fake,options,webview,events,call}=await harness(t);
+  let reads=0, confirmations=0, observed;
+  fake.env.clipboard.readText=async()=>{ reads++;return 'Compute $x^2$ with `special()`.'; };
+  await fake.window.resolve();
+  await call('clipboard');
+  fake.window.showQuickPick=async (items,opts)=>{
+    assert.match(opts.title,/重译/);
+    return items.find(i=>i.id==='qwen-mt-plus');
+  };
+  fake.window.showInputBox=async item=>{ assert.equal(item.password,true);return 'fake-credential'; };
+  fake.window.showWarningMessage=async (_,dlg)=>{
+    confirmations++;
+    assert.match(dlg.detail,/dashscope.aliyuncs.com/);
+    return '允许发送';
+  };
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    observed={url,init};
+    return new Response(JSON.stringify({choices:[{message:{content:'使用 QXB 计算 QXA。'}}]}));
+  });
+  await webview.receive({type:'models'});
+  assert.equal(reads,1);
+  assert.equal(confirmations,1);
+  assert.equal(options.provider,'qwen-mt-plus');
+  assert.equal(fake.secrets.size,1);
+  assert.equal(observed.init.headers.Authorization,'Bearer fake-credential');
+  assert.doesNotMatch(observed.init.body,/special|x\^2/);
+  assert.equal(events.at(-1).engine,'Qwen-MT Plus');
+  assert.match(events.at(-1).zh,/使用 <code>special\(\)<\/code> 计算 .*class="katex"/);
+  assert.doesNotMatch(JSON.stringify(events),/fake-credential/);
+});
+
+test('model comparison reads only fixed probes, ranks results, separates secrets and never consents for chat',async t=>{
+  const {fake,call,events}=await harness(t);
+  const input=[];
+  fake.window.showInputBox=async()=> 'fake-credential';
+  let confirms=0, rows;
+  fake.window.showWarningMessage=async (_,meta)=>{
+    assert.match(meta.detail,/dashscope/);
+    return ++confirms===1?'开始测评':undefined;
+  };
+  fake.window.showQuickPick=async(items,opts)=>{
+    if (opts.canPickMany) return items.filter(i=>i.id==='qwen-mt-flash'||i.id==='offline');
+    rows=items.filter(i=>i.id);
+  };
+  t.mock.method(globalThis,'fetch',async(_,req)=>{
+    input.push(JSON.parse(req.body).messages[0].content);
+    return new Response(JSON.stringify({choices:[{message:{content:'完全无关的内容'}}]}));
+  });
+  await call('benchmark');
+  await call('models');
+  assert.equal(input.length,10);
+  assert.match(input[0],/ADC/);
+  assert.match(fake.channel.log,/Qwen-MT Flash · 0\/10/);
+  assert.deepEqual(rows.slice(0,2).map(i=>i.id),['offline','qwen-mt-flash']);
+  assert.match(rows[1].description,/0\/10/);
+  assert.doesNotMatch(JSON.stringify([...fake.state]),/fake-credential|ADC|完全无关/);
+  fake.env.clipboard.readText=async()=> 'Do not disclose this.';
+  fake.window.showQuickPick=async items=>items.find(i=>i.id==='qwen-mt-flash');
+  await call('models');
+  await fake.window.resolve();
+  await call('clipboard');
+  assert.equal(input.length,10);
+  assert.equal(confirms,2);
+  assert.match(events.at(-1).notice,/未发送/);
+});
+
+test('cancelled comparison never requests keys, reads data or uses the network',async t=>{
+  const {fake,call}=await harness(t);
+  fake.window.showQuickPick=async items=>items.filter(i=>i.id==='google');
+  fake.window.showWarningMessage=async()=>undefined;
+  await call('benchmark');
+  assert.equal(fake.state.size,0);
+  assert.equal(fake.secrets.size,0);
 });

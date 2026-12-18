@@ -18,7 +18,7 @@ header {position:sticky; top:0; z-index:2; background:var(--bg);margin:0 -14px;p
 #meta {justify-content:space-between;padding-bottom:5px}
 #pick {min-width:0;margin-left:-6px;font-weight:600}
 #title {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#engine {color:var(--muted);font-size:11px;padding:1px 4px}
+#engine {color:var(--accent);font-size:11px;padding:1px 4px;max-width:54%;flex-shrink:0;overflow:hidden;text-overflow:ellipsis}
 .toolbar {justify-content:space-between}
 .tabs {gap:9px}
 .tabs button {color:var(--muted);padding:2px 2px 6px;border-bottom:2px solid transparent;border-radius:0}

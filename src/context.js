@@ -80,7 +80,7 @@ function restore(p, result, translations) {
   return nodes;
 }
 
-async function translateWithContext(doc, translate, { signal } = {}) {
+async function translateWithContext(doc, translate, { signal, retryOnError = true } = {}) {
   const candidates = doc.inline.filter(b => b.children.some(isObject) && b.children.some(t => t.meta));
   const plans = candidates.map(plan).filter(Boolean);
   const deferred = new Set(plans.flatMap(p => p.deferred));
@@ -93,7 +93,7 @@ async function translateWithContext(doc, translate, { signal } = {}) {
     const values = rows.length ? await translate(rows) : [];
     signal?.throwIfAborted();
     if (!Array.isArray(values) || rows.length !== values.length || rows.some((_, i) => typeof values[i] !== 'string')) {
-      throw new Error('离线翻译结果与输入段落不匹配。');
+      throw new Error('翻译结果与输入段落不匹配。');
     }
     // Even the fallback must not display a synthetic marker accidentally
     // carried over by the translator from another row in the batch.
@@ -111,7 +111,7 @@ async function translateWithContext(doc, translate, { signal } = {}) {
       }
     });
   } catch (error) {
-    if (!plans.length || signal?.aborted || error.name === 'AbortError') throw error;
+    if (!retryOnError || !plans.length || signal?.aborted || error.name === 'AbortError') throw error;
     return { html: doc.render(await run(doc.texts)), used: 0, fallback: candidates.length };
   }
   const retry = [...deferred];

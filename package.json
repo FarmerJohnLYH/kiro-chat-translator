@@ -1,72 +1,260 @@
 {
   "name": "kiro-chat-translator",
   "displayName": "Kiro Chat Translator · 中文翻译",
-  "description": "在 Kiro 右侧聊天窗口离线英译中，保留公式、代码和 Markdown，支持 SSH Linux 工作区和双语对照。",
-  "version": "1.0.1",
+  "description": "在 Kiro 右侧聊天中翻译回复，保留 Markdown、代码和公式。内置离线英译中，支持在线模型、本地大模型、质量排序和 SSH 工作区。",
+  "version": "1.1.0",
   "publisher": "YuanhaoLiu",
   "private": true,
   "license": "MIT",
   "icon": "media/icon.png",
-  "repository": { "type": "git", "url": "https://github.com/FarmerJohnLYH/kiro-chat-translator.git" },
-  "bugs": { "url": "https://github.com/FarmerJohnLYH/kiro-chat-translator/issues" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FarmerJohnLYH/kiro-chat-translator.git"
+  },
+  "bugs": {
+    "url": "https://github.com/FarmerJohnLYH/kiro-chat-translator/issues"
+  },
   "homepage": "https://github.com/FarmerJohnLYH/kiro-chat-translator#readme",
-  "engines": { "vscode": "^1.90.0" },
-  "extensionKind": ["workspace", "ui"],
-  "categories": ["Other"],
-  "keywords": ["Kiro", "translation", "offline", "LaTeX", "中文"],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "extensionKind": [
+    "workspace",
+    "ui"
+  ],
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "Kiro",
+    "translation",
+    "offline",
+    "LaTeX",
+    "中文"
+  ],
   "main": "./dist/extension.js",
   "activationEvents": [],
-  "capabilities": { "untrustedWorkspaces": { "supported": true }, "virtualWorkspaces": { "supported": false } },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
   "contributes": {
     "commands": [
-      { "command": "kiroTranslate.latest", "category": "Kiro Translate", "title": "翻译最新回复", "icon": { "light": "media/translate-light.svg", "dark": "media/translate-dark.svg" } },
-      { "command": "kiroTranslate.pick", "category": "Kiro Translate", "title": "选择回复翻译", "icon": "$(history)" },
-      { "command": "kiroTranslate.clipboard", "category": "Kiro Translate", "title": "翻译剪贴板中的 Markdown", "icon": "$(clippy)" },
-      { "command": "kiroTranslate.settings", "category": "Kiro Translate", "title": "翻译设置", "icon": "$(gear)" },
-      { "command": "kiroTranslate.check", "category": "Kiro Translate", "title": "离线自检" },
-      { "command": "kiroTranslate.folder", "category": "Kiro Translate", "title": "设置 SSH 会话目录" },
-      { "command": "kiroTranslate.key", "category": "Kiro Translate", "title": "设置或清除翻译 API 密钥" }
+      {
+        "command": "kiroTranslate.latest",
+        "category": "Kiro Translate",
+        "title": "翻译最新回复",
+        "icon": {
+          "light": "media/translate-light.svg",
+          "dark": "media/translate-dark.svg"
+        }
+      },
+      {
+        "command": "kiroTranslate.pick",
+        "category": "Kiro Translate",
+        "title": "选择回复翻译",
+        "icon": "$(history)"
+      },
+      {
+        "command": "kiroTranslate.clipboard",
+        "category": "Kiro Translate",
+        "title": "翻译剪贴板中的 Markdown",
+        "icon": "$(clippy)"
+      },
+      {
+        "command": "kiroTranslate.settings",
+        "category": "Kiro Translate",
+        "title": "翻译设置",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "kiroTranslate.check",
+        "category": "Kiro Translate",
+        "title": "离线自检"
+      },
+      {
+        "command": "kiroTranslate.folder",
+        "category": "Kiro Translate",
+        "title": "设置 SSH 会话目录"
+      },
+      {
+        "command": "kiroTranslate.key",
+        "category": "Kiro Translate",
+        "title": "设置或清除翻译 API 密钥"
+      },
+      {
+        "command": "kiroTranslate.models",
+        "category": "Kiro Translate",
+        "title": "选择翻译模型",
+        "icon": "$(symbol-enum)"
+      },
+      {
+        "command": "kiroTranslate.benchmark",
+        "category": "Kiro Translate",
+        "title": "实测模型翻译效果",
+        "icon": "$(graph)"
+      }
     ],
     "menus": {
       "view/title": [
-        { "command": "kiroTranslate.latest", "when": "view == kiroAgent.chatView || view == kiroAgent.standaloneChatView || view == kiroTranslate.reader", "group": "navigation@1" },
-        { "command": "kiroTranslate.pick", "when": "view == kiroTranslate.reader", "group": "navigation@2" },
-        { "command": "kiroTranslate.clipboard", "when": "view == kiroTranslate.reader", "group": "navigation@3" },
-        { "command": "kiroTranslate.settings", "when": "view == kiroTranslate.reader", "group": "navigation@4" }
+        {
+          "command": "kiroTranslate.latest",
+          "when": "view == kiroAgent.chatView || view == kiroAgent.standaloneChatView || view == kiroTranslate.reader",
+          "group": "navigation@1"
+        },
+        {
+          "command": "kiroTranslate.pick",
+          "when": "view == kiroTranslate.reader",
+          "group": "navigation@2"
+        },
+        {
+          "command": "kiroTranslate.clipboard",
+          "when": "view == kiroTranslate.reader",
+          "group": "navigation@3"
+        },
+        {
+          "command": "kiroTranslate.settings",
+          "when": "view == kiroTranslate.reader",
+          "group": "navigation@4"
+        },
+        {
+          "command": "kiroTranslate.models",
+          "when": "view == kiroTranslate.reader",
+          "group": "2_models"
+        },
+        {
+          "command": "kiroTranslate.benchmark",
+          "when": "view == kiroTranslate.reader",
+          "group": "2_models"
+        }
       ],
       "editor/title": [
-        { "command": "kiroTranslate.latest", "when": "activeCustomEditorId == kiro.views.agentChat", "group": "navigation@1" }
+        {
+          "command": "kiroTranslate.latest",
+          "when": "activeCustomEditorId == kiro.views.agentChat",
+          "group": "navigation@1"
+        }
       ],
       "webview/context": [
-        { "command": "kiroTranslate.latest", "when": "webviewId == 'kiroAgent.chatView' || webviewId == 'kiro.views.agentChat' || webviewId == 'kiroAgent.standaloneChatView'", "group": "kiroTranslate@1" },
-        { "command": "kiroTranslate.pick", "when": "webviewId == 'kiroAgent.chatView' || webviewId == 'kiro.views.agentChat' || webviewId == 'kiroAgent.standaloneChatView'", "group": "kiroTranslate@2" }
+        {
+          "command": "kiroTranslate.latest",
+          "when": "webviewId == 'kiroAgent.chatView' || webviewId == 'kiro.views.agentChat' || webviewId == 'kiroAgent.standaloneChatView'",
+          "group": "kiroTranslate@1"
+        },
+        {
+          "command": "kiroTranslate.pick",
+          "when": "webviewId == 'kiroAgent.chatView' || webviewId == 'kiro.views.agentChat' || webviewId == 'kiroAgent.standaloneChatView'",
+          "group": "kiroTranslate@2"
+        }
       ]
     },
     "views": {
       "chat": [
-        { "id": "kiroTranslate.reader", "name": "中文翻译", "type": "webview", "visibility": "visible", "when": "kiroTranslate.available && !kiroAgent.isStandaloneWindow" }
+        {
+          "id": "kiroTranslate.reader",
+          "name": "中文翻译",
+          "type": "webview",
+          "visibility": "visible",
+          "when": "kiroTranslate.available && !kiroAgent.isStandaloneWindow"
+        }
       ]
     },
     "configuration": {
       "title": "Kiro Chat Translator",
       "properties": {
         "kiroTranslate.provider": {
-          "type": "string", "scope": "machine", "default": "offline",
-          "enum": ["offline", "compatible"],
-          "enumDescriptions": ["内置英译简中模型，全程离线。", "向你指定的 OpenAI 兼容接口提交待翻译的正文，支持多语种。"],
-          "description": "选择翻译引擎。不会在失败时自动切换引擎。"
+          "type": "string",
+          "scope": "machine",
+          "default": "offline",
+          "enum": [
+            "gemini-3.1-pro",
+            "qingqiu-9b",
+            "deepseek-v4-pro",
+            "gpt-5.5",
+            "gemma4-31b",
+            "qwen3.6-27b",
+            "qwen3.5-9b",
+            "translategemma-27b",
+            "translategemma-12b",
+            "translategemma-4b",
+            "hy-mt3-30b-a3b",
+            "hy-mt3-7b",
+            "hy-mt3-1.8b",
+            "qwen-mt-plus",
+            "qwen-mt-flash",
+            "qwen-mt-lite",
+            "google",
+            "deepl",
+            "deepl-free",
+            "ollama",
+            "compatible",
+            "offline"
+          ],
+          "enumDescriptions": [
+            "Gemini 3.1 Pro · 在线 · WMT26 79.3 · generativelanguage.googleapis.com · 需密钥",
+            "Qingqiu-MT 9B · 本地 · WMT26 75.6 · 本地 /v1 服务 · WPS-Qingqiu/Qingqiu-MT-9B",
+            "DeepSeek V4 Pro · 在线 · WMT26 75.3 · api.deepseek.com · 需密钥",
+            "GPT-5.5 · 在线 · WMT26 73.3 · api.openai.com · 需密钥",
+            "Gemma 4 31B · 本地 · WMT26 72.3 · Ollama · gemma4:31b",
+            "Qwen3.6 27B · 本地 · WMT26 63.8 · Ollama · qwen3.6:27b",
+            "Qwen3.5 9B · 本地 · WMT26 55.4 · Ollama · qwen3.5:9b",
+            "TranslateGemma 27B · 本地 · MetricX 1.86 · Ollama · translategemma:27b",
+            "TranslateGemma 12B · 本地 · MetricX 2.07 · Ollama · translategemma:12b",
+            "TranslateGemma 4B · 本地 · MetricX 2.66 · Ollama · translategemma:4b",
+            "Hy-MT3 30B-A3B · 本地 · 本地 /v1 服务 · tencent/Hy-MT3-30B-A3B",
+            "Hy-MT3 7B · 本地 · 本地 /v1 服务 · tencent/Hy-MT3-7B",
+            "Hy-MT3 1.8B · 本地 · 本地 /v1 服务 · tencent/Hy-MT3-1.8B",
+            "Qwen-MT Plus · 在线 · dashscope.aliyuncs.com · 需密钥",
+            "Qwen-MT Flash · 在线 · dashscope.aliyuncs.com · 需密钥",
+            "Qwen-MT Lite · 在线 · dashscope.aliyuncs.com · 需密钥",
+            "Google Cloud Translation · 在线 · translation.googleapis.com · 需密钥",
+            "DeepL API Pro · 在线 · api.deepl.com · 需密钥",
+            "DeepL API Free · 在线 · api-free.deepl.com · 需密钥",
+            "自选 Ollama · 本地 · Ollama · 使用设置中的模型名，需已下载权重",
+            "自选模型 · 自定义 · OpenAI 兼容接口 · 使用自定义地址和模型名",
+            "离线英译中 · 内置 · Mozilla Bergamot 英译中 2.2 · 默认，完全离线"
+          ],
+          "description": "翻译模型。用「选择翻译模型」查看分组排名。仅内置模型无需准备，不会自动切换服务。"
         },
         "kiroTranslate.endpoint": {
-          "type": "string", "scope": "machine", "default": "http://127.0.0.1:11434/v1",
-          "description": "兼容接口的基础地址。仅允许 HTTPS 或本机回环 HTTP。远程工作区中的本机指扩展运行的机器。"
+          "type": "string",
+          "scope": "machine",
+          "default": "http://127.0.0.1:11434/v1",
+          "description": "仅用于「自选模型」。兼容接口的基础地址。仅允许 HTTPS 或本机回环 HTTP。远程工作区中的本机指扩展运行的机器。"
         },
         "kiroTranslate.model": {
-          "type": "string", "scope": "machine", "default": "qwen2.5:7b",
-          "description": "兼容接口的模型名称。可通过命令面板设置或清除 API 密钥。"
+          "type": "string",
+          "scope": "machine",
+          "default": "qwen2.5:7b",
+          "description": "仅用于「自选模型」。兼容接口的模型名称。可通过命令面板设置或清除 API 密钥。"
         },
         "kiroTranslate.sessionsRoot": {
-          "type": "string", "scope": "machine", "default": "",
+          "type": "string",
+          "scope": "machine",
+          "default": "",
           "description": "会话根目录的绝对路径，留空使用当前扩展宿主的 ~/.kiro/sessions。"
+        },
+        "kiroTranslate.ollamaEndpoint": {
+          "type": "string",
+          "scope": "machine",
+          "default": "http://127.0.0.1:11434",
+          "description": "Ollama 本地根地址，仅限回环。SSH 工作区模式指远端。"
+        },
+        "kiroTranslate.ollamaModel": {
+          "type": "string",
+          "scope": "machine",
+          "default": "qwen3:1.7b",
+          "description": "「自选 Ollama」模型名，仅使用已下载的本地权重。"
+        },
+        "kiroTranslate.localEndpoint": {
+          "type": "string",
+          "scope": "machine",
+          "default": "http://127.0.0.1:8080/v1",
+          "description": "青丘与混元翻译模型的本地 OpenAI 兼容服务地址。需支持 /models 并设置对应的模型 ID。"
         }
       }
     }
@@ -77,6 +265,12 @@
     "vscode:prepublish": "npm run build",
     "package": "vsce package --no-dependencies --allow-missing-repository"
   },
-  "devDependencies": { "@vscode/vsce": "3.9.2", "esbuild": "0.25.12" },
-  "dependencies": { "katex": "0.16.47", "markdown-it": "14.3.4" }
+  "devDependencies": {
+    "@vscode/vsce": "3.9.2",
+    "esbuild": "0.25.12"
+  },
+  "dependencies": {
+    "katex": "0.16.47",
+    "markdown-it": "14.3.4"
+  }
 }

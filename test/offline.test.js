@@ -86,6 +86,44 @@ describe('Mozilla offline translator', () => {
     assert.match(output[2], /栈.*堆/);
   });
 
+  it('distinguishes DSP terms from physical objects and non-audio filters', async () => {
+    const out = await translateOffline([
+      'We configured the adaptive filter to reduce wind noise.',
+      'The audio filter runs on the first channel only.',
+      'Enable echo cancellation before joining a conference.',
+      'The device did not use echo cancellation in that mode.',
+      'Clean the water filter if the pump makes noise.',
+      'The image filter adds noise to the picture.',
+      'A filter can remove unread emails from the list.',
+      'The cancellation of the train was unexpected.'
+    ], { root });
+    assert.match(out[0], /自适应滤波器/);
+    assert.match(out[1], /音频滤波器/);
+    assert.match(out[2], /回声消除/);
+    assert.match(out[3], /(?:未|没有|不).*回声消除/);
+    for (const text of out.slice(4, 7)) assert.doesNotMatch(text, /滤波器/);
+    assert.match(out[7], /取消/);
+  });
+
+  it('keeps timeout settings distinct from elapsed time and deliberate disconnects', async () => {
+    const out = await translateOffline([
+      'Increase the connection timeout to 40 seconds and reconnect.',
+      'The default connection timeout is 45 seconds.',
+      'The connection timed out after eight seconds.',
+      'If the request timed out, retry it once.',
+      'The server reports the total connection time in milliseconds.',
+      'The connection was terminated by the server.',
+      'The connection timeout and the connection time are different measurements.'
+    ], { root });
+    assert.match(out[0], /连接超时.*40/);
+    assert.match(out[1], /连接超时.*45/);
+    assert.match(out[2], /超时/);
+    assert.match(out[3], /超时/);
+    assert.doesNotMatch(out[4], /超时/);
+    assert.doesNotMatch(out[5], /超时/);
+    assert.match(out[6], /连接超时.*连接时间/);
+  });
+
   it('can dispose immediately with two pending calls', async () => {
     const calls = [1, 2].map(() => translateOffline(['Another sentence.'], { root }));
     disposeOffline();
@@ -99,4 +137,17 @@ it('handles engineering terms and clauses that introduce a display formula', asy
     assert.deepEqual(result.slice(0,2),['信噪比','时间复杂度为']);
     assert.match(result[2], /信号.*功率为$/);
   } finally { disposeOffline(); }
+});
+
+it('uses SSH and decoder terminology while keeping ordinary meetings distinct',async()=>{
+  try {
+    const [ssh,decoder,meeting] = await translateOffline([
+      'The SSH session closed because the key had expired.',
+      'The decoder drops frames only if the queue is full.',
+      'The meeting was closed after a vote.'
+    ],{root});
+    assert.match(ssh,/SSH\s*会话/);
+    assert.match(decoder,/丢帧|丢弃帧/);
+    assert.doesNotMatch(meeting,/会话/);
+  } finally {disposeOffline();}
 });
