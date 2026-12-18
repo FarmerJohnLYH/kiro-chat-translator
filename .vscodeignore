@@ -1,0 +1,14 @@
+.vscode/**
+.git/**
+.gitignore
+node_modules/**
+package-lock.json
+test/**
+src/**
+scripts/**
+media/reader.*
+*.vsix
+*.zip
+*.log
+
+docs/**

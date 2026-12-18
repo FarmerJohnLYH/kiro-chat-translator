@@ -1,0 +1,73 @@
+:root {
+  color-scheme: light dark;
+  --bg:var(--vscode-sideBar-background,var(--vscode-editor-background,#1d1e24));
+  --muted:var(--vscode-descriptionForeground,#a3a5b0);
+  --line:var(--vscode-widget-border,var(--vscode-panel-border,#6665));
+  --accent:var(--vscode-textLink-foreground,#af92ff);
+}
+body { background:var(--bg); color:var(--vscode-foreground,#ddd); padding:0 14px 18px;
+  font:var(--vscode-font-size,13px)/1.65 var(--vscode-font-family,system-ui,sans-serif); }
+[hidden], #notice:empty {display:none!important}
+button {font:inherit; font-size:12px; cursor:pointer; border:0; color:inherit; background:transparent;
+  padding:3px 7px; border-radius:4px; line-height:1.6; white-space:nowrap; }
+button:not(:disabled):hover {background:var(--vscode-toolbar-hoverBackground,#8882)}
+button:disabled {opacity:.48;cursor:default}
+button:focus-visible, a:focus-visible {outline:1px solid var(--vscode-focusBorder,var(--accent));outline-offset:2px}
+header {position:sticky; top:0; z-index:2; background:var(--bg);margin:0 -14px;padding:8px 14px 0; border-bottom:1px solid var(--line)}
+#meta,.toolbar,#pick,.tabs,#actions {display:flex;align-items:center;gap:5px}
+#meta {justify-content:space-between;padding-bottom:5px}
+#pick {min-width:0;margin-left:-6px;font-weight:600}
+#title {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#engine {color:var(--muted);font-size:11px;padding:1px 4px}
+.toolbar {justify-content:space-between}
+.tabs {gap:9px}
+.tabs button {color:var(--muted);padding:2px 2px 6px;border-bottom:2px solid transparent;border-radius:0}
+.tabs button[aria-pressed=true] {border-color:var(--vscode-focusBorder,var(--accent));color:var(--vscode-foreground,#ddd)}
+#stop,#copy {color:var(--accent);margin:0 -5px 4px 0}
+#progress {height:2px;margin:0 -14px}
+#progress div {height:100%;background:var(--vscode-progressBar-background,var(--accent));transition:width .15s}
+#notice {color:var(--muted);font-size:12px;overflow-wrap:anywhere;margin:12px 0 8px}
+#notice.error {color:var(--vscode-errorForeground,#ee897d)}
+#actions {flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+#actions button {border:1px solid var(--line);padding:4px 9px}
+#actions button.primary {color:var(--vscode-button-foreground,white);background:var(--vscode-button-background,#7256ce);border-color:transparent}
+#actions button.primary:hover {background:var(--vscode-button-hoverBackground,#674bbe)}
+main {overflow-wrap:anywhere;min-width:0}
+h1,h2,h3,h4,h5,h6 {font-weight:600;line-height:1.45;margin:1.05em 0 .5em}
+h1 {font-size:1.35em} h2 {font-size:1.2em} h3 {font-size:1.1em} h4,h5,h6 {font-size:1em}
+p,ul,ol,pre,blockquote,table {margin:.75em 0}
+ul,ol {padding-inline-start:1.65em} li + li {margin-top:.4em} li p {margin:.35em 0}
+ul ul,li ol,li ul {margin:.25em 0}
+a[href] {color:var(--accent);text-decoration:none} a:hover {text-decoration:underline}
+blockquote {margin-inline:0;padding:.1em .8em;border-left:3px solid var(--vscode-textBlockQuote-border,var(--accent));background:var(--vscode-textBlockQuote-background,#8881)}
+hr {border:0;border-top:1px solid var(--line);margin:1.25em 0}
+code,pre {font-family:var(--vscode-editor-font-family,monospace);font-size:var(--vscode-editor-font-size,12px)}
+code {background:var(--vscode-textCodeBlock-background,#8882);border-radius:3px;padding:.1em .3em}
+pre {background:var(--vscode-textCodeBlock-background,#8882);padding:10px 12px;border-radius:5px;overflow:auto;line-height:1.5}
+pre code {background:transparent;padding:0}
+table {border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;width:fit-content}
+th,td {border:1px solid var(--line);padding:5px 9px;text-align:left;min-width:3.8em;word-break:normal;overflow-wrap:normal}
+th {background:var(--vscode-textCodeBlock-background,#8882)}
+.katex {font-size:1.08em;overflow-wrap:normal}
+.katex-display {display:block;overflow-x:auto;overflow-y:hidden;max-width:100%;padding:.45em 0;margin:.55em 0}
+.katex-display>.katex {min-width:max-content}
+:not(.katex-display)>.katex {display:inline-block;max-width:100%;overflow-x:auto;vertical-align:middle}
+.tex-fallback {white-space:pre-wrap;overflow-wrap:anywhere}
+.original,.md-image {color:var(--muted)}
+.original {font-size:.95em;margin:1.15em 0 0;padding-left:9px;border-left:2px solid var(--line)}
+.original>:first-child {margin-top:0} .original>:last-child {margin-bottom:0}
+.original + * {margin-top:.3em}
+.copy-source {position:fixed;left:-100000px;width:500px;top:0}
+@media(max-width:270px) {body{padding-inline:9px} header{margin-inline:-9px;padding-inline:9px}.tabs{gap:5px} #actions{gap:4px}}
+
+@media (max-height:245px) {
+  header {position:static;padding-top:2px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+  #meta {padding-bottom:0;min-width:0;flex:1}
+  #engine {display:none}
+  .tabs {gap:4px}
+  .tabs button {padding:2px 1px 3px}
+  #stop,#copy {margin-bottom:0}
+  #progress {position:absolute;top:0;left:0;right:0;margin:0}
+  main>:first-child {margin-top:.35em}
+  #notice {margin:6px 0}
+}

@@ -1,0 +1,81 @@
+{
+  "name": "kiro-chat-translator",
+  "displayName": "Kiro Chat Translator · 中文翻译",
+  "description": "在 Kiro 右侧聊天窗口离线英译中，保留公式、代码和 Markdown，支持 SSH Linux 工作区和双语对照。",
+  "version": "1.0.1",
+  "publisher": "YuanhaoLiu",
+  "private": true,
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/FarmerJohnLYH/kiro-chat-translator.git" },
+  "bugs": { "url": "https://github.com/FarmerJohnLYH/kiro-chat-translator/issues" },
+  "homepage": "https://github.com/FarmerJohnLYH/kiro-chat-translator#readme",
+  "engines": { "vscode": "^1.90.0" },
+  "extensionKind": ["workspace", "ui"],
+  "categories": ["Other"],
+  "keywords": ["Kiro", "translation", "offline", "LaTeX", "中文"],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "capabilities": { "untrustedWorkspaces": { "supported": true }, "virtualWorkspaces": { "supported": false } },
+  "contributes": {
+    "commands": [
+      { "command": "kiroTranslate.latest", "category": "Kiro Translate", "title": "翻译最新回复", "icon": { "light": "media/translate-light.svg", "dark": "media/translate-dark.svg" } },
+      { "command": "kiroTranslate.pick", "category": "Kiro Translate", "title": "选择回复翻译", "icon": "$(history)" },
+      { "command": "kiroTranslate.clipboard", "category": "Kiro Translate", "title": "翻译剪贴板中的 Markdown", "icon": "$(clippy)" },
+      { "command": "kiroTranslate.settings", "category": "Kiro Translate", "title": "翻译设置", "icon": "$(gear)" },
+      { "command": "kiroTranslate.check", "category": "Kiro Translate", "title": "离线自检" },
+      { "command": "kiroTranslate.folder", "category": "Kiro Translate", "title": "设置 SSH 会话目录" },
+      { "command": "kiroTranslate.key", "category": "Kiro Translate", "title": "设置或清除翻译 API 密钥" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "kiroTranslate.latest", "when": "view == kiroAgent.chatView || view == kiroAgent.standaloneChatView || view == kiroTranslate.reader", "group": "navigation@1" },
+        { "command": "kiroTranslate.pick", "when": "view == kiroTranslate.reader", "group": "navigation@2" },
+        { "command": "kiroTranslate.clipboard", "when": "view == kiroTranslate.reader", "group": "navigation@3" },
+        { "command": "kiroTranslate.settings", "when": "view == kiroTranslate.reader", "group": "navigation@4" }
+      ],
+      "editor/title": [
+        { "command": "kiroTranslate.latest", "when": "activeCustomEditorId == kiro.views.agentChat", "group": "navigation@1" }
+      ],
+      "webview/context": [
+        { "command": "kiroTranslate.latest", "when": "webviewId == 'kiroAgent.chatView' || webviewId == 'kiro.views.agentChat' || webviewId == 'kiroAgent.standaloneChatView'", "group": "kiroTranslate@1" },
+        { "command": "kiroTranslate.pick", "when": "webviewId == 'kiroAgent.chatView' || webviewId == 'kiro.views.agentChat' || webviewId == 'kiroAgent.standaloneChatView'", "group": "kiroTranslate@2" }
+      ]
+    },
+    "views": {
+      "chat": [
+        { "id": "kiroTranslate.reader", "name": "中文翻译", "type": "webview", "visibility": "visible", "when": "kiroTranslate.available && !kiroAgent.isStandaloneWindow" }
+      ]
+    },
+    "configuration": {
+      "title": "Kiro Chat Translator",
+      "properties": {
+        "kiroTranslate.provider": {
+          "type": "string", "scope": "machine", "default": "offline",
+          "enum": ["offline", "compatible"],
+          "enumDescriptions": ["内置英译简中模型，全程离线。", "向你指定的 OpenAI 兼容接口提交待翻译的正文，支持多语种。"],
+          "description": "选择翻译引擎。不会在失败时自动切换引擎。"
+        },
+        "kiroTranslate.endpoint": {
+          "type": "string", "scope": "machine", "default": "http://127.0.0.1:11434/v1",
+          "description": "兼容接口的基础地址。仅允许 HTTPS 或本机回环 HTTP。远程工作区中的本机指扩展运行的机器。"
+        },
+        "kiroTranslate.model": {
+          "type": "string", "scope": "machine", "default": "qwen2.5:7b",
+          "description": "兼容接口的模型名称。可通过命令面板设置或清除 API 密钥。"
+        },
+        "kiroTranslate.sessionsRoot": {
+          "type": "string", "scope": "machine", "default": "",
+          "description": "会话根目录的绝对路径，留空使用当前扩展宿主的 ~/.kiro/sessions。"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node --test test/*.test.js",
+    "vscode:prepublish": "npm run build",
+    "package": "vsce package --no-dependencies --allow-missing-repository"
+  },
+  "devDependencies": { "@vscode/vsce": "3.9.2", "esbuild": "0.25.12" },
+  "dependencies": { "katex": "0.16.47", "markdown-it": "14.3.4" }
+}

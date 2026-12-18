@@ -1,0 +1,66 @@
+# Kiro Chat Translator · 中文翻译
+
+[Open VSX](https://open-vsx.org/extension/YuanhaoLiu/kiro-chat-translator) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=YuanhaoLiu.kiro-chat-translator) · [GitHub](https://github.com/FarmerJohnLYH/kiro-chat-translator)
+
+在 Kiro 右侧聊天标题栏点击 **文 / A** 图标，当前会话最近一条回复的中文译文会在原聊天下方展开。默认使用内置离线英译简中模型，无需登录或密钥。
+
+## 安装与使用
+
+1. 在 Kiro 扩展商店搜索 `YuanhaoLiu.kiro-chat-translator` 并安装。若要离线安装，按 Ctrl+Shift+P，macOS 按 Cmd+Shift+P，运行 `Extensions: Install from VSIX...`，选择安装包。
+2. 等待 Kiro 回复结束。点击右侧聊天标题栏的翻译图标，或运行 **Kiro Translate: 翻译最新回复**。
+3. 在 **中文 / 原文 / 对照** 之间切换。拖动分隔线调整高度，点击“中文翻译”折叠。点击历史图标或会话标题可选其他回复。
+
+能辨认当前会话时可直接翻译。多条会话却无法确认当前标签时，插件会列出本项目的回复供选择。刚切换标签时，Kiro 的焦点记录可能稍有延迟，可核对译文上方的标题和时间。
+
+若当前版本未提供会话记录、使用云端会话，或在其他 VS Code 环境中，可先用 Kiro 自带的复制按钮复制回复全文，再运行 **Kiro Translate: 翻译剪贴板中的 Markdown**。仅在执行此命令时读取剪贴板。复制网页里的选区可能丢失格式和公式源码。
+
+## 无公网环境与 SSH
+
+VSIX 已包含英译简中模型、WASM 引擎、KaTeX 和全部字体。直接传输安装包即可，无需 npm、Python、GPU、API 密钥或首次下载。默认 Provider 为 offline。安装后运行 **Kiro Translate: 离线自检**，它会用内置的音频技术示例验证模型、三处公式和行内代码。此命令不读取聊天，即使设置过在线模型也强制使用内置模型。
+
+| 使用方式 | 翻译运行位置 | 会话读取方式 |
+| --- | --- | --- |
+| 本地 Kiro | 本机 | 自动匹配当前项目 |
+| SSH 窗口中将 VSIX 安装到 Linux 工作区，推荐 | Linux 虚拟机 | 直接读取远端用户目录下的会话。无需另填路径 |
+| SSH 窗口中仅本机安装 | 本机 | 首次输入 Linux 端会话目录的绝对路径，如 `/home/user/.kiro/sessions`。插件通过当前 SSH 连接读取，只为该工作区记住目录 |
+
+在 SSH 工作区安装时，可以在扩展视图确认插件是否列在远端已安装区域。工作区与本机都装了时，优先使用工作区。若虚拟机可用内存很少，建议仅装在本机。自检标题会显示本机或远端工作区。需要换目录时运行 **Kiro Translate: 设置 SSH 会话目录**。本机模式不会另建 SSH 连接，不保存口令或私钥。该模式下，编辑器文件接口会读取整份所选会话日志，单文件限制为 16 MiB，单次合计限制为 24 MiB。超出时请改用远端安装或剪贴板。
+
+以上操作以 Kiro 已安装、SSH 通道可以正常打开项目为前提。无公网时可以翻译磁盘里已有的回复或复制的 Markdown。插件不提供新的 Kiro 云端对话，也不代装 Kiro 的 SSH 服务端。
+
+## 翻译和排版
+
+离线引擎优先整句处理含代码、数学变量与简单强调的英文，按中文语序重新放回原始格式。对标记错位、数字不一致或疑似丢失否定的整句结果，会按原始片段再译。复杂嵌套、长段落及中英混排可能保持原有片段顺序。可用“对照”核实变量和措辞。
+
+保留 Markdown 标题、强调、列表、引用、表格、链接和代码。行内公式、独立公式和 math 围栏用随包提供的 KaTeX 字体渲染，支持 `$…$`、`$$…$$`、`\(…\)`、`\[…\]`。不支持的命令会显示 TeX。复制按钮输出纯文本，公式保留 TeX。出于隐私考虑，图片只显示替代文本，原始 HTML 以文本显示。
+
+## 翻译服务与隐私
+
+- 默认仅在扩展宿主内离线翻译，不上传消息。内置模型专用于英文，术语和孤立短语可能不够自然。模型按需加载，空闲约 60 秒后回收。
+- 在常规设置中搜索 `kiroTranslate`。如需其他语言，可将 Provider 改为 `compatible`，填写已可用的 OpenAI 兼容服务基础地址和模型名。可使用本机服务，例如 `http://127.0.0.1:11434/v1`。插件不会下载或启动自选模型。
+- 接口需要密钥时，用命令 **Kiro Translate: 设置或清除翻译 API 密钥**。密钥按接口地址保存在 VS Code SecretStorage 中。翻译服务地址和模型仅取用户配置。每个窗口首次使用指定接口时需确认。提交的正文仍可能涉及内部信息，请使用获准的服务。
+- 离线与自选服务之间不会自动切换。插件跳过标准 Markdown 代码、公式与链接地址，普通段落中未标记的命令、路径或机密信息仍可能出现在正文里。
+- 自选服务的回环地址始终指扩展运行的机器。若需要完全断网运行，保留默认离线模式即可。
+
+## 兼容范围
+
+针对 Kiro IDE 1.7.54 的常规右侧聊天视图和本地会话格式开发。译文属于聊天容器中的独立视图，保留原消息。无需修改 IDE 文件。没有 Kiro 容器时命令可用独立阅读页。
+
+按需只读本项目的 `~/.kiro/sessions/<工作区哈希>/sess_*/session.json` 与 `messages.jsonl`。可通过 Sessions Root 指定 sessions 目录。当前标签使用工作区数据库中 Kiro 的焦点字段辅助判断。适配依赖 Kiro 内部存储格式，升级后可能变化。以最近的会话为主，单会话最多列出 24 轮，超长记录仅读尾部，单条正文上限约 26 万字符。
+
+## 开发
+
+推荐使用 Node.js 24。仓库包含英译中模型、运行时和字体的构建配置。构建会检查离线资源的 SHA-256。若文件缺失，可用 `node scripts/fetch-offline.js` 从固定来源校验并补齐。
+
+```sh
+npm ci
+npm run build
+npm test
+npm run package
+```
+
+## 许可
+
+本项目的原创代码与图标采用 [MIT 许可证](https://github.com/FarmerJohnLYH/kiro-chat-translator/blob/main/LICENSE.txt)。第三方组件保留各自许可。Mozilla 翻译模型与 Bergamot 运行时的来源、MPL 2.0 及其他声明见 [offline/NOTICE.txt](https://github.com/FarmerJohnLYH/kiro-chat-translator/blob/main/offline/NOTICE.txt)。构建时生成的 `dist/NOTICE.txt` 包含 JavaScript 依赖与 KaTeX 字体的许可信息，并随安装包分发。
+
+独立开发的扩展，与 Kiro 官方无隶属关系。
