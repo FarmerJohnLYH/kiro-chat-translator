@@ -9,6 +9,7 @@ const { modelUI } = require('./picker');
 const { translateWithContext } = require('./context');
 const { htmlFor } = require('./reader');
 
+const languages = require('./languages');
 const base = 'kiroTranslate';
 const viewId = base + '.reader';
 const maxLength = 256 * 1024;
@@ -24,6 +25,8 @@ function options() {
     return spec?.globalValue ?? spec?.defaultValue ?? '';
   }
   return {
+    target: Object.hasOwn(languages,read('targetLanguage')) ? read('targetLanguage') : 'zh',
+    position: read('buttonPosition')==='left'?'left':'right',
     provider: read('provider') || 'offline',
     localEndpoint: read('localEndpoint'), ollamaEndpoint: read('ollamaEndpoint'),
     ollamaModel: read('ollamaModel') || 'qwen3:1.7b',
@@ -121,7 +124,10 @@ function activate(ctx) {
       if (target?.visible) Promise.resolve(target.webview.postMessage(msg)).catch(() => {});
     }
   }
-  function refresh() { post({ type: 'view', engine: engineName(), ...snapshot }); }
+  function refresh() {
+    const cfg=options();
+    post({ type: 'view', engine: engineName(), position:cfg.position, language:languages[cfg.target][0], ...snapshot });
+  }
   function update(value) { snapshot = value; refresh(); }
   function attach(target) {
     const w = target.webview;
@@ -130,6 +136,7 @@ function activate(ctx) {
     events.push(w.onDidReceiveMessage(async msg => {
       if (!msg || typeof msg.type !== 'string') return;
       if (msg.type === 'ready') return refresh();
+      if (msg.type === 'language') return run(base+'.language');
       if (msg.type === 'models') return chooseModel(true);
       if (msg.type === 'stop') return active?.abort();
       if (msg.type === 'copy') {
@@ -158,50 +165,26 @@ function activate(ctx) {
       try {
         await run('setContext', base + '.available', true);
         await run(viewId + '.focus');
-        return; // resolveWebviewView may run later. The ready message replays snapshot.
+        if (side?.visible || !win.createWebviewPanel) return;
+        // A hidden or unregistered chat container can silently ignore focus.
+        for(let i=0;i<12;i++){
+          await new Promise(resolve=>setTimeout(resolve,50));
+          if(side?.visible) return;
+        }
       } catch { /* Standalone or a fork without a chat view. */ }
     }
     if (panel) panel.reveal();
     else {
-      panel = win.createWebviewPanel(base + '.fallback', '聊天中文翻译', vscode.ViewColumn.Beside, {});
+      panel = win.createWebviewPanel(base + '.fallback', '聊天翻译', vscode.ViewColumn.Beside, {});
       attach(panel);
     }
   }
-  async function translate(kind, arg) {
-    active?.abort();
-    const job = active = new AbortController();
-    const { signal } = job;
-    const before = last || { notice: '选择一条回复开始翻译。' };
-    let displayed;
-
-    try {
-      const cfg = options();
-      if (kind === 'check') cfg.provider = 'offline';
-      const config = resolveModel(cfg.provider,cfg);
-      const builtin = config.id === 'offline';
-      const reply = kind === 'again' ? arg : await sourceFor(kind, arg, ctx, cfg, signal);
-      signal.throwIfAborted();
-      if (!reply) return update(snapshot);
-      if (reply.text.length > maxLength) throw Error('回复超过 256 Ki 个字符，请分段复制后翻译。');
-      const { prepare } = require('./markdown');
-      const doc = prepare(reply.text);
-      const title = clean(reply.title).slice(0, 100) + (reply.timestamp ? ' · ' + fmt.format(reply.timestamp) : '');
-      if (kind !== 'again') agent = ['codex','claude'].includes(kind) ? kind : undefined;
-      currentReply = kind === 'check' ? undefined : reply;
-      displayed = { title, source: doc.render(), engine: config.label };
-      if (displayed.source.length > 8 * 1024 * 1024) throw Error('回复排版过大，请分段复制后翻译。');
-      await reveal();
-      signal.throwIfAborted();
-      if (!doc.texts.length || (builtin && !doc.texts.some(t => /[a-z]{2}/i.test(t)))) {
-        const foreign = doc.texts.length && doc.texts.some(t => /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}]/u.test(t));
-        return update(last = { ...displayed, zh: displayed.source, notice: foreign ?
-          '内置模型仅支持英文。可在翻译设置中选择其他模型。' : '没有需要翻译的英文正文，已保留原内容。' });
+  async function renderTranslation(doc,cfg,config,signal,onProgress=()=>{}) {
+      const builtin=config.id==='offline';
+      if (builtin && cfg.target!=='zh') throw Error('内置模型仅支持译为简体中文，请在「选择翻译模型」中选择多语模型。');
+      if (builtin && doc.texts.some(t=>/[\p{Script=Arabic}\p{Script=Cyrillic}\p{Script=Hangul}\p{Script=Thai}\p{Script=Hiragana}\p{Script=Katakana}]/iu.test(t))) {
+        throw Error('检测到内置模型不支持的语言，请通过「选择翻译模型」切换到多语模型。');
       }
-      const pending = { ...displayed, busy: true, notice: builtin ? '正在离线翻译…' : '准备翻译…' };
-      update(pending);
-      const onProgress = (done, total) => {
-        if (job === active && !signal.aborted) post({ type: 'progress', done, total });
-      };
       let zh;
       if (!builtin) {
         if (!accepted.has(config.fingerprint)) {
@@ -213,19 +196,66 @@ function activate(ctx) {
               '本窗口中选择相同模型后续不再询问。'
           }, '允许发送');
           signal.throwIfAborted();
-          if (answer !== '允许发送') return update({ ...displayed, notice: '已取消，未发送正文。' });
+          if (answer !== '允许发送') throw Error('已取消，未发送正文。');
           accepted.add(config.fingerprint);
         }
         const token = await ui.tokenFor(config);
         signal.throwIfAborted();
-        if (config.needsKey && !token) return update({ ...displayed, notice:'未设置密钥，未发送正文。' });
+        if (config.needsKey && !token) throw Error('未设置密钥，未发送正文。');
         const external = texts => translateCompatible(texts, {config,token,signal,onProgress});
-        zh = (await translateWithContext(doc, external, {signal,retryOnError:false})).html;
+        zh = cfg.target==='zh' ? (await translateWithContext(doc, external, {signal,retryOnError:false})).html
+          : doc.render(await external(doc.texts));
       } else {
         const offline = texts => translateOffline(texts, { root: ctx.extensionPath, signal, onProgress });
         zh = (await translateWithContext(doc, offline, { signal })).html;
       }
       signal.throwIfAborted();
+      return zh;
+  }
+
+  register('inline', async (text) => {
+    const cfg=options();
+    if (text===undefined) return {position:cfg.position, language:languages[cfg.target][0]};
+    if (typeof text!=='string' || !text.trim() || text.length>maxLength) throw Error('消息为空或超过 256 Ki 字符。');
+    const config={...resolveModel(cfg.provider,cfg),target:cfg.target};
+    const doc=require('./markdown').prepare(text,cfg.target);
+    if(!doc.texts.length) throw Error('没有需要翻译的正文。');
+    const html=await renderTranslation(doc,cfg,config,new AbortController().signal);
+    return {html,language:languages[cfg.target][0]};
+  });
+  require('./integration').registerAdapters(vscode,register,ctx);
+  async function translate(kind, arg) {
+    active?.abort();
+    const job = active = new AbortController();
+    const { signal } = job;
+    const before = last || { notice: '选择一条回复开始翻译。' };
+    let displayed;
+
+    try {
+      const cfg = options();
+      if (kind === 'check') { cfg.provider = 'offline'; cfg.target='zh'; }
+      const config = {...resolveModel(cfg.provider,cfg),target:cfg.target};
+      const builtin = config.id === 'offline';
+      const reply = kind === 'again' ? arg : await sourceFor(kind, arg, ctx, cfg, signal);
+      signal.throwIfAborted();
+      if (!reply) return update(snapshot);
+      if (reply.text.length > maxLength) throw Error('回复超过 256 Ki 个字符，请分段复制后翻译。');
+      const { prepare } = require('./markdown');
+      const doc = prepare(reply.text,cfg.target);
+      const title = clean(reply.title).slice(0, 100) + (reply.timestamp ? ' · ' + fmt.format(reply.timestamp) : '');
+      if (kind !== 'again') agent = ['codex','claude'].includes(kind) ? kind : undefined;
+      currentReply = kind === 'check' ? undefined : reply;
+      displayed = { title, source: doc.render(), engine: config.label };
+      if (displayed.source.length > 8 * 1024 * 1024) throw Error('回复排版过大，请分段复制后翻译。');
+      await reveal();
+      signal.throwIfAborted();
+      if (!doc.texts.length) return update(last={...displayed,zh:displayed.source,notice:'没有可翻译的正文。已保留原内容。'});
+      const pending = { ...displayed, busy: true, notice: builtin ? '正在离线翻译…' : '准备翻译…' };
+      update(pending);
+      const onProgress = (done, total) => {
+        if (job === active && !signal.aborted) post({ type: 'progress', done, total });
+      };
+      const zh = await renderTranslation(doc, cfg, config, signal, onProgress);
       if (kind === 'check') {
         if (!/麦克风/.test(zh) || !zh.includes('<code>sample_rate</code>') || (zh.match(/class="katex"/g) || []).length !== 3) {
           throw Error('自检未通过，请检查模型及公式资源。');
@@ -241,6 +271,15 @@ function activate(ctx) {
     } finally { if (active === job) active = undefined; }
   }
   for (const kind of ['latest', 'pick', 'clipboard', 'check', 'codex', 'claude']) register(kind, arg => translate(kind, arg));
+  register('language', async () => {
+    const item = await win.showQuickPick(Object.entries(languages).map(([id,[label]])=>({
+      id,label,description:options().target===id?'当前目标语言':''
+    })),{title:'翻译为 · 内置模型仅支持译为简体中文'});
+    if(!item) return;
+    await workspace.getConfiguration(base).update('targetLanguage',item.id,vscode.ConfigurationTarget.Global);
+    refresh();
+    if(currentReply) return translate('again',currentReply);
+  });
   register('folder', async () => {
     try {
       const root = await chooseSessionRoot(vscode, ctx, connection(vscode, ctx));
@@ -272,7 +311,7 @@ function activate(ctx) {
     accepted.clear();
     ui.abort();
     active?.abort();
-    if (!snapshot.engine) refresh();
+    refresh();
   }));
   subs.push({ dispose() { active?.abort(); panel?.dispose(); disposeOffline(); } });
 }

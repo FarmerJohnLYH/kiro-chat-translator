@@ -151,7 +151,7 @@ rules.text = (tokens, i, options, env) => {
   return escape(t.meta.before + value.trim() + t.meta.after);
 };
 
-function prepare(rawMarkdown) {
+function prepare(rawMarkdown, target='zh') {
   const tokens = md.parse(rawMarkdown, {});
   const texts = [];
   for (const block of tokens) {
@@ -170,7 +170,7 @@ function prepare(rawMarkdown) {
       const text = t.content.trim();
       // Skip numbers, punctuation, Han-only fragments and URLs left in
       // explicit link labels or unsupported schemes.
-      if (!/[^\P{L}\p{Script=Han}]/u.test(text) || md.linkify.test(text) ||
+      if (!(target==='zh' ? /[^\P{L}\p{Script=Han}]/u : /\p{L}/u).test(text) || md.linkify.test(text) ||
           /:\/\/|(?:mailto|javascript|data|command|vscode):\S|<\/?[a-z][^<>]*>/i.test(text)) continue;
       const start = t.content.indexOf(text);
       t.meta = { index: texts.length, before: t.content.slice(0, start), after: t.content.slice(start + text.length) };

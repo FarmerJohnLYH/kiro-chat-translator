@@ -136,7 +136,7 @@ test('offline self-test bypasses configured services, clipboard and project hist
   await fake.window.resolve();
   await call('check');
   const result=events.at(-1);
-  assert.equal(result.engine,'离线英译中');
+  assert.equal(result.engine,'离线译中');
   assert.match(result.title,/远端工作区/);
   assert.match(result.notice,/自检通过/);
   assert.match(result.zh,/信噪比/);
@@ -262,4 +262,30 @@ for (const kind of ['codex','claude']) test(kind+' project isolation and offline
   assert.match(v.zh,/class="katex"/);
   assert.match(v.zh,/sample_rate/);
   assert.doesNotMatch(v.source,/Hidden|Wrong project/);
+});
+
+test('inline translation without session or clipboard handles math and alternate languages',async t=>{
+  const {fake,options,call}=await harness(t);
+  options.buttonPosition='left';
+  assert.deepEqual(await call('inline'),{position:'left',language:'简体中文'});
+  const out=await call('inline','The microphone records audio. $x^2$');
+  assert.match(out.html,/麦克风/);
+  assert.match(out.html,/katex/);
+  const mixed = await call('inline','Hola, ¿cómo estás?\n\nहिन्दी भारत की एक राजभाषा है।\n\nOlá, o português é uma língua que viajou pelo mundo.\n\n$x^2$');
+  assert.match(mixed.html,/你好.*印度.*葡萄牙语.*katex/s);
+  await assert.rejects(call('inline','한국어'),/多语模型/);
+  options.targetLanguage='en';
+  await assert.rejects(call('inline','麦克风'),/译为简体中文/);
+  options.provider='qwen-mt-plus';
+  fake.window.showInputBox=async()=> 'test';
+  fake.window.showWarningMessage=async()=> '允许发送';
+  let request;
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    request=JSON.parse(init.body);
+    return new Response(JSON.stringify({choices:[{message:{content:'Microphone'}}]}));
+  });
+  const result=await call('inline','麦克风 `foo` $x$');
+  assert.equal(request.translation_options.target_lang,'English');
+  assert.equal(request.messages[0].content,'麦克风');
+  assert.match(result.html,/Microphone.*<code>foo<\/code>.*katex/);
 });

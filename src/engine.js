@@ -60,22 +60,24 @@ function encode(config, group, token) {
   const user = content => ({role:'user',content});
   const body = { model, stream:false };
   const text = group[0];
+  const target = config.target || 'zh';
+  const [label,language] = require('./languages')[target];
   switch (p) {
     case 'qwen-mt':
       body.messages = [user(text)];
-      body.translation_options = {source_lang:'auto',target_lang:'Chinese'};
+      body.translation_options = {source_lang:'auto',target_lang:target==='zh'?'Chinese':language};
       break;
     case 'hy':
-      body.messages = [user('将以下文本翻译成简体中文，注意只需要输出翻译后的结果，不要额外解释。\n\n' + text)];
+      body.messages = [user('将以下文本翻译成' + label + '，注意只需要输出翻译后的结果，不要额外解释。\n\n' + text)];
       break;
     case 'qingqiu':
-      body.messages = [user('Translate the following English text into Simplified Chinese. Output the translation only.\n\ninstruction:\nUse precise engineering terms. Preserve numbers, units and identifiers.\n\ntext:\n' + text)];
+      body.messages = [user('Translate the following text into ' + language + '. Output the translation only.\n\ninstruction:\nUse precise engineering terms. Preserve numbers, units and identifiers.\n\ntext:\n' + text)];
       break;
     case 'translategemma':
-      body.messages = [user('You are a professional English (en) to Chinese (zh-Hans) translator. Translate idiomatically, retaining the exact meaning and technical nuances. Return Chinese only, without notes. Please translate the following English text into Chinese:\n\n\n' + text)];
+      body.messages = [user('You are a professional multilingual translator into ' + language + '. Translate idiomatically, retaining the exact meaning and technical nuances. Return ' + language + ' only, without notes. Please translate the following text into ' + language + ':\n\n\n' + text)];
       break;
     default:
-      body.messages = [{role:'system',content:instruction}, user(JSON.stringify(group))];
+      body.messages = [{role:'system',content:target==='zh' ? instruction : instruction.replace('Simplified Chinese',language).replace('existing Chinese','existing '+language)}, user(JSON.stringify(group))];
       if (p === 'deepseek') body.thinking = {type:'disabled'};
       if (p === 'ollama') {
         body.format = {type:'array',items:{type:'string'},minItems:group.length,maxItems:group.length};

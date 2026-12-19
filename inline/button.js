@@ -1,0 +1,94 @@
+function messageTranslationButton(api) {
+  const pending=new Map();
+  function request(text) {
+    return new Promise((resolve,reject)=>{
+      const id=crypto.randomUUID();
+      const timer=setTimeout(()=>{
+        pending.delete(id);
+        reject(Error('翻译超时，请检查扩展已启用。'));
+      },text===undefined ? 5000 : 180000);
+      pending.set(id,({data,error})=>{
+        clearTimeout(timer);
+        if(error || !data) reject(Error(error || '请更新翻译扩展。'));
+        else resolve(data);
+      });
+      api.postMessage({type:'kiroTranslate.inline',id,text});
+    });
+  }
+  window.addEventListener('message',({data})=>{
+    if(data?.type!=='kiroTranslate.result') return;
+    const done=pending.get(data.id);
+    pending.delete(data.id);
+    done?.(data);
+  });
+  let prefs;
+  const icon='<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.3"><path d="M1.25 3.25h8.4M5.5 1.35v1.9M3.15 5.1c.95 2.6 2.15 3.95 4.4 5.35M7.9 3.5c-.75 4-2.95 6.6-6.35 8.3M7.7 14.45l3.4-8.5 3.45 8.5M9 11.5h4.25"/></svg>';
+  return function mount(node,read,app) {
+    if(!node) return;
+    node.ktRead=read;
+    if(node.ktAttached) return;
+    node.ktAttached=true;
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.innerHTML=icon;
+    btn.title='翻译此回复';
+    btn.setAttribute('aria-label',btn.title);
+    btn.style.cssText='display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:4px;color:inherit;background:transparent;cursor:pointer;opacity:.82';
+    btn.onmouseenter=()=>btn.style.background='var(--vscode-toolbar-hoverBackground,#8883)';
+    btn.onmouseleave=()=>btn.style.background='transparent';
+    node.style.display='inline-flex';
+    node.append(btn);
+    const bar=app==='kiro'?node.closest('.kiro-turn-usage-summary'):node.parentElement;
+    if(!bar) return;
+    const box=document.createElement('section');
+    box.className='kt-inline-result';
+    box.setAttribute('aria-live','polite');
+    box.style.cssText='margin:6px 0 12px;padding:6px 10px;border-left:2px solid var(--vscode-textLink-foreground,#ad98ef);overflow:auto;overflow-wrap:anywhere;font-size:inherit;line-height:1.6;user-select:text';
+    prefs ??= request();
+    prefs.then(({position,language})=>{
+      btn.title='翻译为'+language;
+      const left=position==='left';
+      if(app==='kiro' && left) {
+        // Keep the React-owned anchor in place. The control sits beside usage.
+        bar.prepend(btn);
+        const observer=new MutationObserver(()=>{
+          if(!node.isConnected){btn.remove();box.remove();observer.disconnect();}
+        });
+        observer.observe(bar,{childList:true,subtree:true});
+      } else {
+        node.style.order=left?'-100':'100';
+        node.style[left?'marginRight':'marginLeft']='auto';
+      }
+    }).catch(()=>{prefs=undefined;});
+    let saved,complete=false;
+    btn.onclick=async event=>{
+      event.preventDefault();event.stopPropagation();
+      if(!event.isTrusted || btn.disabled) return;
+      const text=node.ktRead();
+      if(complete && text===saved && box.isConnected) {
+        box.hidden=!box.hidden;
+        return;
+      }
+      saved=text;
+      box.hidden=false;
+      bar.after(box);
+      btn.disabled=true;
+      box.textContent='正在翻译…';
+      try {
+        if(typeof text!=='string'||!text.trim()) throw Error('这条回复还没有正文。');
+        const result=await request(text);
+        if(!node.isConnected || text!==node.ktRead()) {box.remove();return;}
+        // The host escapes raw HTML and renders KaTeX. Drop links and active elements.
+        const tmp=document.createElement('template');
+        tmp.innerHTML=result.html;
+        tmp.content.querySelectorAll('script,style,iframe,embed,object,img,video,audio,form,link,meta,base,foreignObject').forEach(e=>e.remove());
+        for(const el of tmp.content.querySelectorAll('*')) {
+          for(const name of el.getAttributeNames()) if(/^on|href|src|action/i.test(name)) el.removeAttribute(name);
+        }
+        box.replaceChildren(tmp.content);
+        complete=true;
+      } catch(e) {box.textContent=e.message;complete=false;}
+      finally {btn.disabled=false;}
+    };
+  };
+}

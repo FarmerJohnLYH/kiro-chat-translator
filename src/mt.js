@@ -1,14 +1,14 @@
 'use strict';
 
 // Both providers auto-detect the source language when the source field is omitted.
-exports.encode = function encode({ protocol }, group, token) {
+exports.encode = function encode({ protocol, target = "zh" }, group, token) {
   if (typeof token !== 'string' || !token.trim() || /[\r\n]/.test(token)) {
     throw Error('请先设置有效的翻译 API 密钥。');
   }
   const headers = { 'Content-Type': 'application/json' };
   if (protocol === 'deepl') {
     headers.Authorization = 'DeepL-Auth-Key ' + token.trim();
-    const body = { text: group, target_lang: 'ZH-HANS', model_type: 'quality_optimized' };
+    const body = { text: group, target_lang: require('./languages')[target][2], model_type: 'quality_optimized' };
     // DeepL translates array members independently. Supply nearby prose to
     // disambiguate short fragments, using only text already in this batch.
     if (group.length > 1) body.context = group.join(' ');
@@ -16,7 +16,7 @@ exports.encode = function encode({ protocol }, group, token) {
   }
   if (protocol === 'google') {
     headers['X-Goog-Api-Key'] = token.trim();
-    return { headers, body: { q: group, target: 'zh-CN', format: 'text' } };
+    return { headers, body: { q: group, target: require('./languages')[target][3], format: 'text' } };
   }
   throw Error('不支持的翻译协议。');
 };

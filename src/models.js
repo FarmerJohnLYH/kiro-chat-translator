@@ -40,7 +40,7 @@ const models = [
   cloud('deepl-free','DeepL API Free','deepl','https://api-free.deepl.com/v2/translate','DeepL Free'),
   local('ollama','自选 Ollama','ollama',null,'other'),
   { id:'compatible', label:'自选模型', group:'other', kind:'自定义', protocol:'chat' },
-  { id:'offline', label:'离线英译中', group:'builtin', kind:'内置', protocol:'builtin', model:'Mozilla Bergamot 英译中 2.2' }
+  { id:'offline', label:'离线译中', group:'builtin', kind:'内置', protocol:'builtin', model:'Mozilla Bergamot 英译中 2.2' }
 ];
 function lookup(id) {
   const item = models.find(m => m.id === id);

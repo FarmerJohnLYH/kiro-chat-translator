@@ -790,3 +790,8 @@ This repository is covered by two licenses:
    and are thus distributed under the [LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.en.html).
    On a technical note: these files are read by the compiled library and not compiled into the library. 
    You can replace them by your own custom files if the LGPL is an issue for your use case.
+
+Additional pivot assets: Firefox Translations es -> en, pt -> en and
+hi -> en version 1.0 (models, shared vocabularies and shortlists).
+Original unmodified bytes, distributed under MPL 2.0. See assets.json
+for the exact source URLs and SHA-256 hashes for each file.

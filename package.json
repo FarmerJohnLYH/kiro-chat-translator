@@ -1,8 +1,8 @@
 {
   "name": "kiro-chat-translator",
   "displayName": "Kiro Chat Translator · 中文翻译",
-  "description": "在 Kiro、Codex 和 Claude Code 的聊天中翻译回复，保留 Markdown、代码和公式。内置离线英译中，支持在线模型、本地大模型、质量排序和 SSH 工作区。",
-  "version": "1.2.0",
+  "description": "在 Kiro、Codex 和 Claude Code 的聊天中翻译回复，保留 Markdown、代码和公式。内置离线译中，支持在线模型、本地大模型、质量排序和 SSH 工作区。",
+  "version": "1.3.0",
   "publisher": "YuanhaoLiu",
   "private": true,
   "license": "MIT",
@@ -115,6 +115,21 @@
           "light": "media/translate-light.svg",
           "dark": "media/translate-dark.svg"
         }
+      },
+      {
+        "command": "kiroTranslate.language",
+        "title": "选择翻译目标语言",
+        "category": "Kiro Translate"
+      },
+      {
+        "command": "kiroTranslate.enableInline",
+        "title": "启用原消息翻译按钮",
+        "category": "Kiro Translate"
+      },
+      {
+        "command": "kiroTranslate.undoInline",
+        "title": "还原聊天扩展文件",
+        "category": "Kiro Translate"
       }
     ],
     "menus": {
@@ -209,7 +224,7 @@
       "chat": [
         {
           "id": "kiroTranslate.reader",
-          "name": "中文翻译",
+          "name": "聊天翻译",
           "type": "webview",
           "visibility": "visible",
           "when": "kiroTranslate.available && !kiroAgent.isStandaloneWindow"
@@ -219,6 +234,48 @@
     "configuration": {
       "title": "Kiro Chat Translator",
       "properties": {
+        "kiroTranslate.targetLanguage": {
+          "type": "string",
+          "scope": "machine",
+          "default": "zh",
+          "enum": [
+            "zh",
+            "en",
+            "ja",
+            "ko",
+            "fr",
+            "de",
+            "es",
+            "pt",
+            "ru"
+          ],
+          "enumDescriptions": [
+            "简体中文",
+            "英语",
+            "日语",
+            "韩语",
+            "法语",
+            "德语",
+            "西班牙语",
+            "葡萄牙语",
+            "俄语"
+          ],
+          "description": "目标语言。内置模型支持英语、西班牙语、葡萄牙语和印地语译为简体中文，其他方向请选择多语模型。"
+        },
+        "kiroTranslate.buttonPosition": {
+          "type": "string",
+          "scope": "machine",
+          "default": "right",
+          "enum": [
+            "right",
+            "left"
+          ],
+          "enumDescriptions": [
+            "右下角",
+            "左下角"
+          ],
+          "description": "原消息底部翻译图标的位置。修改后重新打开对话。"
+        },
         "kiroTranslate.provider": {
           "type": "string",
           "scope": "machine",
@@ -269,7 +326,7 @@
             "DeepL API Free · 在线 · api-free.deepl.com · 需密钥",
             "自选 Ollama · 本地 · Ollama · 使用设置中的模型名，需已下载权重",
             "自选模型 · 自定义 · OpenAI 兼容接口 · 使用自定义地址和模型名",
-            "离线英译中 · 内置 · Mozilla Bergamot 英译中 2.2 · 默认，完全离线"
+            "离线译中 · 内置 · Mozilla Bergamot 英译中 2.2 · 默认，完全离线"
           ],
           "description": "翻译模型。用「选择翻译模型」查看分组排名。仅内置模型无需准备，不会自动切换服务。"
         },

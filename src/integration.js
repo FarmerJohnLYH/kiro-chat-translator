@@ -1,0 +1,129 @@
+'use strict';
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const crypto=require('node:crypto');
+const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
+const apps={'kiro.kiro-for-vscode':'kiro','kiro.kiroagent':'kiro','anthropic.claude-code':'claude','openai.chatgpt':'codex'};
+const marker='/* KT-inline-1.3 */';
+async function plan(dir,id,root){
+  const app=apps[id.toLowerCase()];
+  if(!app) throw Error('不支持的扩展');
+  const changes=new Map();
+  const load=async name=>{
+    const file=path.join(dir,name);
+    if(!changes.has(file)){
+      if(await fs.realpath(file)!==file || !(await fs.lstat(file)).isFile()) throw Error('仅可适配普通文件。');
+      const raw=await fs.readFile(file,'utf8');
+      if(raw.includes(marker)) throw Error('已适配，请先还原。');
+      changes.set(file,{file,raw,next:raw});
+    }
+    return changes.get(file);
+  };
+  const replace=(entry,re,fn)=>{
+    let hits=0;
+    const next=entry.next.replace(re,(...args)=>{hits++;return fn(...args);});
+    if(hits!==1) throw Error('当前版本的消息结构不匹配，未修改文件。');
+    entry.next=next;
+  };
+  const bridge=await fs.readFile(path.join(root,'inline/bridge.js'),'utf8');
+  const button=await fs.readFile(path.join(root,'inline/button.js'),'utf8');
+  const bind=x=>marker+'('+bridge+')('+x+',require("vscode"));';
+  const init=x=>marker+'window.__ktButton=('+button+')('+x+')';
+  const find=async(folder,test,needle)=>{
+    const names=(await fs.readdir(path.join(dir,folder))).filter(n=>test.test(n));
+    for(const name of names){
+      const rel=path.join(folder,name);
+      const file=path.join(dir,rel);
+      if(!(await fs.lstat(file)).isFile()) continue;
+      if((await fs.readFile(file,'utf8')).includes(needle)) return load(rel);
+    }
+    throw Error('没有找到兼容的聊天操作栏。');
+  };
+  if(app==='kiro'){
+    const host=await load('dist/extension.js');
+    replace(host,/getHtmlForWebview\((\w+),\w+=\{\}\)\{(?=let )/g,(s,v)=>s+bind(v));
+    const ui=await find('packages/kiro-ui-agent-chat/dist/assets',/\.js$/,'kiro-turn-usage-summary-actions');
+    replace(ui,/(className:"kiro-turn-usage-summary-actions",children:\[)(\w+)\.jsx\((\w+),\{getMarkdown:(\w+)\}\)/g,
+      (s,start,jsx,copy,read)=>start+jsx+'.jsx("span",{ref:el=>(window.__ktButton??=('+button+')(window.vscode))(el,'+read+',"kiro")}),'+s.slice(start.length));
+    ui.next+='\n'+marker;
+  }else if(app==='claude'){
+    const host=await load('extension.js');
+    replace(host,/getHtmlForWebview\(\{webview:(\w+),onDidDispose:[^)]{1,140}\)\{/g,(s,v)=>s+bind(v));
+    const ui=await load('webview/index.js');
+    replace(ui,/let (\w+)=acquireVsCodeApi\(\);(?=if\(window.CLAUDE_PANEL_FIRST_FAILURE)/g,(s,v)=>s+init(v)+';');
+    replace(ui,/("data-message-actions":"",children:\[)([^\]]{1,180}?):(\w+)\((\w+),\{getText:\(\)=>(\w+\(\w+\)),label:"Copy response"/g,
+      (s,start,pre,h,copy,read)=>start+h+'("span",{ref:el=>window.__ktButton(el,()=>'+read+',"claude")}),'+s.slice(start.length));
+    replace(ui,/("data-answer-actions":"",onMouseDown:\w+,children:)(\w+)\(\w+,\{getText:\(\)=>\w+\(\[\{type:"text",text:(\w+)\}\]\),label:"Copy response",className:\w+\.copyResponseButton\}\)/g,
+      (s,start,h,txt)=>start+'['+h+'("span",{ref:el=>window.__ktButton(el,()=>'+txt+',"claude")}),'+s.slice(start.length)+']');
+  }else{
+    const host=await load('out/extension.js');
+    replace(host,/(\w+)\.html=await \w+\(this\.extensionUri,(\w+),this\.webviewMetaTags\(/g,(s,v)=>'('+bind(v).slice(0,-1)+','+v+').'+s.slice(v.length+1));
+    const ui=await find('webview/assets',/\.js$/,'=acquireVsCodeApi();');
+    replace(ui,/let (\w+)=acquireVsCodeApi\(\);/g,(s,v)=>s+init(v)+';');
+    const row=await find('webview/assets/async',/\.js$/,'id:"assistantMessageContent.copyResponseTooltip"');
+    replace(row,/children:\[(\(0,\w+\.jsx\))\(\w+\.\w+,\{className:"[^"]+",iconOnly:!0,icons:\{.{1,200}?id:"assistantMessageContent.copyResponseTooltip".{1,210}?onCopy:\w+=>\w+\.\w+\((\w+),\w+\)\}/g,
+      (s,h,txt)=>'children:['+h+'("span",{ref:el=>window.__ktButton?.(el,()=>'+txt+',"codex")}),'+s.slice(10));
+    row.next+='\n'+marker;
+  }
+  return [...changes.values()];
+}
+async function apply(changes){
+  const written=[];
+  try {
+    for(const {file,raw,next} of changes){
+      if(hash(await fs.readFile(file))!==hash(raw)) throw Error('检测到扩展已更新，请重试。');
+      const temp=file+'.kt-'+crypto.randomUUID();
+      try{
+        await fs.writeFile(temp,next,{flag:'wx'});
+        await fs.rename(temp,file);
+        written.push({file,raw});
+      } finally {await fs.rm(temp,{force:true});}
+    }
+  }catch(e){
+    for(const {file,raw} of written.reverse()) await fs.writeFile(file,raw);
+    throw e;
+  }
+}
+function registerAdapters(vscode,register,ctx){
+  async function run(undo){
+    const w=vscode.window;
+    try {
+      const items=vscode.extensions.all.filter(x=>apps[x.id.toLowerCase()] && x.extensionUri.scheme==='file')
+        .map(x=>({label:x.packageJSON.displayName||x.id,description:x.id+' · '+x.packageJSON.version,x}));
+      if(!items.length) throw Error('当前扩展宿主未找到可适配的聊天扩展，请确认安装位置。');
+      const item=await w.showQuickPick(items,{title:undo?'还原原消息按钮适配':'选择要添加翻译按钮的扩展'});
+      if(!item) return;
+      const dir=await fs.realpath(item.x.extensionPath);
+      const backup=path.join(ctx.globalStorageUri.fsPath,'restore',hash(dir));
+      const action=undo?'还原':'备份并启用';
+      if(await w.showWarningMessage(action+' · '+item.description,{modal:true,detail:
+        dir+'\n'+(undo?'还原备份文件。':'将修改此扩展的聊天脚本，可能触发完整性提示。升级后可能需要重新适配。可用「还原聊天扩展文件」撤销。')},action)!==action) return;
+      let changes;
+      if(undo){
+        const entries=JSON.parse(await fs.readFile(path.join(backup,'manifest.json'),'utf8'));
+        changes=await Promise.all(entries.map(async({name,before,after},i)=>{
+          const file=path.resolve(dir,name);
+          if(!file.startsWith(dir+path.sep) || await fs.realpath(file)!==file) throw Error('路径不匹配。');
+          const raw=await fs.readFile(file,'utf8'),next=await fs.readFile(path.join(backup,i+'.orig'),'utf8');
+          if(hash(raw)!==after||hash(next)!==before) throw Error('扩展已更新或备份发生变化，未覆盖。');
+          return {file,raw,next};
+        }));
+      }else{
+        changes=await plan(dir,item.x.id,ctx.extensionPath);
+        await fs.mkdir(backup,{recursive:true});
+        const entries=[];
+        for(const [i,{file,raw,next}] of changes.entries()){
+          await fs.writeFile(path.join(backup,i+'.orig'),raw);
+          entries.push({name:path.relative(dir,file),before:hash(raw),after:hash(next)});
+        }
+        await fs.writeFile(path.join(backup,'manifest.json'),JSON.stringify(entries));
+      }
+      await apply(changes);
+      if(await w.showInformationMessage('完成。重新加载窗口后生效。','重新加载')==='重新加载')
+        await vscode.commands.executeCommand('workbench.action.reloadWindow');
+    }catch(e){void w.showErrorMessage('原消息适配失败 · '+e.message);}
+  }
+  register('enableInline',()=>run(false));
+  register('undoInline',()=>run(true));
+}
+module.exports={registerAdapters,plan,apply};

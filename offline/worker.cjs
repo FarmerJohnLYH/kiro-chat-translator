@@ -42,7 +42,7 @@ async function initialize() {
     memory('model.enzh.intgemm.alphas.bin', 256), memory('lex.50.50.enzh.s2t.bin'), vocabs, null);
   const service = new b.BlockingService({ cacheSize: 0 });
 
-  return function translateBatch(lines) {
+  function translateBatch(lines,engine=model) {
     const input = new b.VectorString();
     const options = new b.VectorResponseOptions();
     let result;
@@ -51,7 +51,7 @@ async function initialize() {
         input.push_back(line);
         options.push_back({ qualityScores: false, alignment: true, html: false });
       }
-      result = service.translate(model, input, options);
+      result = service.translate(engine, input, options);
       return lines.map((line, i) => {
         const response = result.get(i);
         try { return response.getTranslatedText().trim() || line; }
@@ -63,6 +63,28 @@ async function initialize() {
       options.delete();
     }
   };
+  // Only load a pivot model for a language found in this message. Release
+  // it before loading the next one, especially on small SSH hosts.
+  function translateViaEnglish(lines) {
+    const normalized=lines.slice();
+    for(const lang of ['es','pt','hi']) {
+      const indices=[];
+      lines.forEach((line,i)=>{if(detect(line)===lang)indices.push(i);});
+      if(!indices.length)continue;
+      const pair=lang+'en';
+      const vocab=new b.AlignedMemoryList();
+      vocab.push_back(memory('vocab.'+pair+'.spm'));
+      const pivot=new b.TranslationModel(lang,'en',config,
+        memory('model.'+pair+'.intgemm.alphas.bin',256),memory('lex.50.50.'+pair+'.s2t.bin'),vocab,null);
+      try {
+        const translated=translateBatch(indices.map(i=>lines[i]),pivot);
+        indices.forEach((index,i)=>{normalized[index]=translated[i];});
+      } finally {pivot.delete();vocab.delete();}
+    }
+    return translateBatch(normalized);
+  }
+  return translateViaEnglish;
+
 }
 
 // Markdown boundaries leave short fragments around equations, links and code.
@@ -280,6 +302,16 @@ function normalizeChinese(value, equation, source) {
     .replace(/([\p{Script=Han}])([:;?!])$/u, (_, a, b) => a + ({':':'：',';':'；','?':'？','!':'！'}[b]));
 }
 
+function detect(text) {
+  if (/\p{Script=Devanagari}/u.test(text)) return 'hi';
+  if (/[ãõ]|português|obrigad[oa]|\bolá\b/iu.test(text)) return 'pt';
+  if (/[¿¡ñ]|\b(hola|gracias|buenos|espanol)\b/iu.test(text)) return 'es';
+  const words=text.toLowerCase().match(/\p{L}+/gu)||[];
+  const count=terms=>words.filter(w=>terms.includes(w)).length;
+  if(count(['uma','não','que','do','da','dos','em','para','pelo','com','como','por','mais','muito','língua','também','mundo','é'])>=2)return 'pt';
+  if(count(['una','que','como','para','por','más','mucho','también','el','la','los','las','del','en','es','un','de','con','mundo'])>=2)return 'es';
+}
+
 function translate(texts, batch) {
   const result = texts.map(() => []);
   let work = [], characters = 0;
@@ -296,7 +328,7 @@ function translate(texts, batch) {
     for (const piece of pieces(texts[row])) {
       const index = result[row].push(piece) - 1;
       const text = piece.trim();
-      if (!/[A-Za-z]{2}/.test(text) || /^[A-Z\d_.+-]{1,12}$/.test(text) || /^[\w.+-]{81,}$/.test(text)) continue;
+      if (!/[A-Za-z]{2}|\p{Script=Devanagari}/u.test(text) || /^[A-Z\d_.+-]{1,12}$/.test(text) || /^[\w.+-]{81,}$/.test(text)) continue;
       const start = piece.indexOf(text);
       const prefix = piece.slice(0, start), suffix = piece.slice(start + text.length);
       const term = text.length <= 48 && technicalFragment(text);
