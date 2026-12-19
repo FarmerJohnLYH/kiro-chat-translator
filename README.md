@@ -2,6 +2,21 @@
 
 原消息下方点击「文/A」，译文边生成边显示。翻译中再点可停止并收起，完成后可直接收起或展开。更新后如提示已适配，请重载窗口。默认译为简体中文。设置中搜索 `kiroTranslate.targetLanguage` 切换目标语言，`kiroTranslate.buttonPosition` 调整左右位置。
 
+## 可选的第三方英中模型
+
+优先追求速度请保留默认的 `fast`。想试用本机大模型，建议先试 4B。下载下面任意一个导入包即可，脚本会从本仓库下载对应权重、校验并导入。默认翻译和多语回退都不依赖这些可选模型。
+
+| 下载 | 权重下载量 | 建议可用磁盘 | 扩展设置 |
+|---|---:|---:|---|
+| [Qwen3 4B 导入包](https://github.com/FarmerJohnLYH/kiro-chat-translator/releases/download/offline-qwen3-v1/qwen3-4b-installer.zip) | 2.62 GB | 9 GB | `qwen4` |
+| [Qwen3 8B 导入包](https://github.com/FarmerJohnLYH/kiro-chat-translator/releases/download/offline-qwen3-v1/qwen3-8b-installer.zip) | 5.23 GB | 17 GB | `qwen8` |
+
+1. 在运行翻译扩展的机器上安装并启动 [Ollama](https://ollama.com/download)。如果扩展安装在 SSH 远端，就在那台 Linux 机器上操作。
+2. 完整解压 ZIP。Windows 双击 `Import.cmd`。macOS 和 Linux 在解压目录执行 `bash Import.command`。脚本不会覆盖已有的不同权重。
+3. 等导入成功后，在 Kiro 或 VS Code 设置中搜索 `kiroTranslate.translationProfile`，选择表中的值。点击英文回复下方的翻译图标即可使用。
+
+ZIP 只含导入工具和校验清单。网络隔离环境可在联网机器上先下载相应分片。详见[离线安装、实测译文与耗时](models/qwen3/README.md)及 [GitHub 模型发布页](https://github.com/FarmerJohnLYH/kiro-chat-translator/releases/tag/offline-qwen3-v1)。
+
 ## 长回复与离线模型
 
 受信任工作区中，最新英文回复的操作栏出现在视口附近、内容稳定 350 毫秒后，扩展会尝试在后台翻译。限 240–32768 个字符的英文为主的回复，默认目标为简体中文。点击前不展示译文。点击后立即显示已完成的内容，后续按句追加，完整缓存命中直接显示全文。切换目标语言或修改正文后，旧译文不会覆盖新请求。可在设置中关闭 `kiroTranslate.pretranslate`。

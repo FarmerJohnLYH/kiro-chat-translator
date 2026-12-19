@@ -1,0 +1,1732 @@
+{
+  "schema": 1,
+  "started": "2026-12-19T11:22:44.028Z",
+  "profile": "qwen8",
+  "model": "qwen3:8b",
+  "passed": true,
+  "runtime": {
+    "os": "linux",
+    "arch": "x64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cpus": 4,
+    "memoryMiB": 15983,
+    "node": "v22.23.5"
+  },
+  "scope": "source adapter + released translation worker",
+  "notes": [
+    "Real local Ollama calls. No simulated text or timer. Time includes per-sentence local model checks.",
+    "First Han measures the first callback containing Chinese. Full measures completed translation, not IDE paint.",
+    "Lexical regression checks are not an overall quality score. Review all outputs for meaning.",
+    "The worker follows its own sentence splitting and postprocessing. Model and prompt caches may be warm."
+  ],
+  "cases": [
+    {
+      "mode": "adapter",
+      "id": "skipped-test",
+      "source": "The test suite finished with two failures and one skipped test.",
+      "stream": [
+        {
+          "ms": 7171.8,
+          "chars": 2
+        },
+        {
+          "ms": 7453.8,
+          "chars": 3
+        },
+        {
+          "ms": 7742.7,
+          "chars": 4
+        },
+        {
+          "ms": 8023.2,
+          "chars": 6
+        },
+        {
+          "ms": 8309.4,
+          "chars": 7
+        },
+        {
+          "ms": 8592,
+          "chars": 10
+        },
+        {
+          "ms": 8889.9,
+          "chars": 12
+        },
+        {
+          "ms": 9173.1,
+          "chars": 13
+        },
+        {
+          "ms": 9457.1,
+          "chars": 15
+        },
+        {
+          "ms": 9749.9,
+          "chars": 16
+        },
+        {
+          "ms": 10034,
+          "chars": 18
+        },
+        {
+          "ms": 10316.7,
+          "chars": 20
+        },
+        {
+          "ms": 10600.6,
+          "chars": 21
+        }
+      ],
+      "checks": [
+        {
+          "name": "Chinese received",
+          "passed": true
+        },
+        {
+          "name": "No exposed thinking or invalid decoding",
+          "passed": true
+        },
+        {
+          "name": "Final stream equals result",
+          "passed": true
+        },
+        {
+          "name": "failure",
+          "passed": true
+        },
+        {
+          "name": "skip",
+          "passed": true
+        },
+        {
+          "name": "count of two",
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "segments": [
+        {
+          "source": "The test suite finished with two failures and one skipped test.",
+          "translation": "测试套件结束时有两个失败和一个跳过的测试。",
+          "firstHanMs": 7171.6,
+          "fullMs": 10890.8,
+          "chunks": 13
+        }
+      ],
+      "firstHanMs": 7171.8,
+      "fullMs": 10890.9,
+      "translation": "测试套件结束时有两个失败和一个跳过的测试。",
+      "firstChunkMs": 7171.8,
+      "uniqueChunks": 13
+    },
+    {
+      "mode": "adapter",
+      "id": "network-outage",
+      "source": "The log contains no evidence of a network outage.",
+      "stream": [
+        {
+          "ms": 1019.4,
+          "chars": 1
+        },
+        {
+          "ms": 1299,
+          "chars": 2
+        },
+        {
+          "ms": 1582,
+          "chars": 3
+        },
+        {
+          "ms": 1863,
+          "chars": 5
+        },
+        {
+          "ms": 2152.8,
+          "chars": 7
+        },
+        {
+          "ms": 2434.1,
+          "chars": 9
+        },
+        {
+          "ms": 2711.8,
+          "chars": 10
+        },
+        {
+          "ms": 2999.1,
+          "chars": 12
+        },
+        {
+          "ms": 3281.9,
+          "chars": 13
+        }
+      ],
+      "checks": [
+        {
+          "name": "Chinese received",
+          "passed": true
+        },
+        {
+          "name": "No exposed thinking or invalid decoding",
+          "passed": true
+        },
+        {
+          "name": "Final stream equals result",
+          "passed": true
+        },
+        {
+          "name": "network outage",
+          "passed": true
+        },
+        {
+          "name": "negative evidence",
+          "passed": true
+        },
+        {
+          "name": "not a vulnerability",
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "segments": [
+        {
+          "source": "The log contains no evidence of a network outage.",
+          "translation": "日志中没有网络中断的证据。",
+          "firstHanMs": 1019.4,
+          "fullMs": 3563.5,
+          "chunks": 9
+        }
+      ],
+      "firstHanMs": 1019.4,
+      "fullMs": 3563.5,
+      "translation": "日志中没有网络中断的证据。",
+      "firstChunkMs": 1019.4,
+      "uniqueChunks": 9
+    },
+    {
+      "mode": "adapter",
+      "id": "audio-modes",
+      "source": "The device supports mono audio at 16 kHz and stereo audio at 48 kHz.",
+      "stream": [
+        {
+          "ms": 1211.5,
+          "chars": 1
+        },
+        {
+          "ms": 1503,
+          "chars": 3
+        },
+        {
+          "ms": 1787.2,
+          "chars": 5
+        },
+        {
+          "ms": 2071,
+          "chars": 6
+        },
+        {
+          "ms": 2355,
+          "chars": 7
+        },
+        {
+          "ms": 2645.1,
+          "chars": 11
+        },
+        {
+          "ms": 2934.1,
+          "chars": 12
+        },
+        {
+          "ms": 3213.4,
+          "chars": 14
+        },
+        {
+          "ms": 3496.2,
+          "chars": 16
+        },
+        {
+          "ms": 3785.8,
+          "chars": 17
+        },
+        {
+          "ms": 4065.5,
+          "chars": 18
+        },
+        {
+          "ms": 4344.7,
+          "chars": 19
+        },
+        {
+          "ms": 4635.4,
+          "chars": 23
+        },
+        {
+          "ms": 4919.9,
+          "chars": 25
+        },
+        {
+          "ms": 5202.5,
+          "chars": 26
+        },
+        {
+          "ms": 5496.8,
+          "chars": 28
+        },
+        {
+          "ms": 5795.8,
+          "chars": 29
+        }
+      ],
+      "checks": [
+        {
+          "name": "Chinese received",
+          "passed": true
+        },
+        {
+          "name": "No exposed thinking or invalid decoding",
+          "passed": true
+        },
+        {
+          "name": "Final stream equals result",
+          "passed": true
+        },
+        {
+          "name": "16 kHz",
+          "passed": true
+        },
+        {
+          "name": "48 kHz",
+          "passed": true
+        },
+        {
+          "name": "mono",
+          "passed": true
+        },
+        {
+          "name": "stereo",
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "segments": [
+        {
+          "source": "The device supports mono audio at 16 kHz and stereo audio at 48 kHz.",
+          "translation": "该设备支持16 kHz单声道音频和48 kHz立体声音频。",
+          "firstHanMs": 1211.5,
+          "fullMs": 6084.4,
+          "chunks": 17
+        }
+      ],
+      "firstHanMs": 1211.5,
+      "fullMs": 6084.4,
+      "translation": "该设备支持16 kHz单声道音频和48 kHz立体声音频。",
+      "firstChunkMs": 1211.5,
+      "uniqueChunks": 17
+    },
+    {
+      "mode": "adapter",
+      "id": "long-code-review",
+      "source": "The test failed because the process exited before writing its output. I changed the test to wait for the final message instead of using a fixed delay. The change does not affect the production code. To verify the fix, I ran the test twenty times on Linux and Windows. All twenty runs passed on Linux. Two runs failed on Windows when the temporary directory contained spaces. I recommend keeping the original timeout until we understand the remaining failures. Do not merge this change into the release branch yet. The next step is to collect the complete command line and compare the arguments passed to the child process.",
+      "stream": [
+        {
+          "ms": 1060,
+          "chars": 2
+        },
+        {
+          "ms": 1341.8,
+          "chars": 4
+        },
+        {
+          "ms": 1634.6,
+          "chars": 7
+        },
+        {
+          "ms": 1916.2,
+          "chars": 9
+        },
+        {
+          "ms": 2200.4,
+          "chars": 10
+        },
+        {
+          "ms": 2481.8,
+          "chars": 11
+        },
+        {
+          "ms": 2772.5,
+          "chars": 12
+        },
+        {
+          "ms": 3054.3,
+          "chars": 14
+        },
+        {
+          "ms": 3338.7,
+          "chars": 16
+        },
+        {
+          "ms": 3628.2,
+          "chars": 18
+        },
+        {
+          "ms": 3922.4,
+          "chars": 20
+        },
+        {
+          "ms": 4203.6,
+          "chars": 21
+        },
+        {
+          "ms": 5659,
+          "chars": 24
+        },
+        {
+          "ms": 5949.5,
+          "chars": 26
+        },
+        {
+          "ms": 6231.6,
+          "chars": 28
+        },
+        {
+          "ms": 6514.7,
+          "chars": 30
+        },
+        {
+          "ms": 6811.7,
+          "chars": 32
+        },
+        {
+          "ms": 7095.3,
+          "chars": 34
+        },
+        {
+          "ms": 7380.5,
+          "chars": 35
+        },
+        {
+          "ms": 7664.7,
+          "chars": 38
+        },
+        {
+          "ms": 7957.8,
+          "chars": 40
+        },
+        {
+          "ms": 8243.7,
+          "chars": 42
+        },
+        {
+          "ms": 8530.2,
+          "chars": 44
+        },
+        {
+          "ms": 8819.2,
+          "chars": 45
+        },
+        {
+          "ms": 10116.5,
+          "chars": 47
+        },
+        {
+          "ms": 10398.9,
+          "chars": 49
+        },
+        {
+          "ms": 10682.7,
+          "chars": 51
+        },
+        {
+          "ms": 10975.4,
+          "chars": 53
+        },
+        {
+          "ms": 11256.2,
+          "chars": 55
+        },
+        {
+          "ms": 11536,
+          "chars": 57
+        },
+        {
+          "ms": 11817.5,
+          "chars": 58
+        },
+        {
+          "ms": 13268.4,
+          "chars": 61
+        },
+        {
+          "ms": 13548.4,
+          "chars": 63
+        },
+        {
+          "ms": 13833.4,
+          "chars": 65
+        },
+        {
+          "ms": 14120.3,
+          "chars": 67
+        },
+        {
+          "ms": 14402,
+          "chars": 68
+        },
+        {
+          "ms": 14712.2,
+          "chars": 70
+        },
+        {
+          "ms": 14990.1,
+          "chars": 75
+        },
+        {
+          "ms": 15283.7,
+          "chars": 76
+        },
+        {
+          "ms": 15564.4,
+          "chars": 83
+        },
+        {
+          "ms": 15847,
+          "chars": 85
+        },
+        {
+          "ms": 16136.6,
+          "chars": 86
+        },
+        {
+          "ms": 16415.9,
+          "chars": 87
+        },
+        {
+          "ms": 16694.5,
+          "chars": 89
+        },
+        {
+          "ms": 16974.4,
+          "chars": 90
+        },
+        {
+          "ms": 17263,
+          "chars": 92
+        },
+        {
+          "ms": 17541.8,
+          "chars": 94
+        },
+        {
+          "ms": 17819,
+          "chars": 95
+        },
+        {
+          "ms": 18099.7,
+          "chars": 96
+        },
+        {
+          "ms": 19351.7,
+          "chars": 99
+        },
+        {
+          "ms": 19629.1,
+          "chars": 101
+        },
+        {
+          "ms": 19909.6,
+          "chars": 102
+        },
+        {
+          "ms": 20189.5,
+          "chars": 104
+        },
+        {
+          "ms": 20475.4,
+          "chars": 105
+        },
+        {
+          "ms": 20754.2,
+          "chars": 110
+        },
+        {
+          "ms": 21030,
+          "chars": 111
+        },
+        {
+          "ms": 21316.7,
+          "chars": 112
+        },
+        {
+          "ms": 21597.4,
+          "chars": 114
+        },
+        {
+          "ms": 21876.8,
+          "chars": 115
+        },
+        {
+          "ms": 22156.4,
+          "chars": 116
+        },
+        {
+          "ms": 23530.9,
+          "chars": 119
+        },
+        {
+          "ms": 23809.4,
+          "chars": 121
+        },
+        {
+          "ms": 24085.1,
+          "chars": 122
+        },
+        {
+          "ms": 24363,
+          "chars": 129
+        },
+        {
+          "ms": 24648.6,
+          "chars": 131
+        },
+        {
+          "ms": 24928.8,
+          "chars": 132
+        },
+        {
+          "ms": 25209.2,
+          "chars": 134
+        },
+        {
+          "ms": 25495.6,
+          "chars": 135
+        },
+        {
+          "ms": 25772,
+          "chars": 136
+        },
+        {
+          "ms": 26048.2,
+          "chars": 138
+        },
+        {
+          "ms": 26323.4,
+          "chars": 140
+        },
+        {
+          "ms": 26608.1,
+          "chars": 142
+        },
+        {
+          "ms": 26888.2,
+          "chars": 143
+        },
+        {
+          "ms": 27164.7,
+          "chars": 144
+        },
+        {
+          "ms": 27442.4,
+          "chars": 145
+        },
+        {
+          "ms": 27728.4,
+          "chars": 146
+        },
+        {
+          "ms": 29103.6,
+          "chars": 148
+        },
+        {
+          "ms": 29383.6,
+          "chars": 150
+        },
+        {
+          "ms": 29671.8,
+          "chars": 151
+        },
+        {
+          "ms": 29953.5,
+          "chars": 153
+        },
+        {
+          "ms": 30234.8,
+          "chars": 155
+        },
+        {
+          "ms": 30524.8,
+          "chars": 157
+        },
+        {
+          "ms": 30813.6,
+          "chars": 159
+        },
+        {
+          "ms": 31091.4,
+          "chars": 161
+        },
+        {
+          "ms": 31371.4,
+          "chars": 163
+        },
+        {
+          "ms": 31652.8,
+          "chars": 165
+        },
+        {
+          "ms": 31939,
+          "chars": 166
+        },
+        {
+          "ms": 32218.8,
+          "chars": 167
+        },
+        {
+          "ms": 32497.7,
+          "chars": 169
+        },
+        {
+          "ms": 32789.3,
+          "chars": 170
+        },
+        {
+          "ms": 34105,
+          "chars": 173
+        },
+        {
+          "ms": 34381.1,
+          "chars": 174
+        },
+        {
+          "ms": 34660.4,
+          "chars": 175
+        },
+        {
+          "ms": 34947.7,
+          "chars": 177
+        },
+        {
+          "ms": 35223.4,
+          "chars": 179
+        },
+        {
+          "ms": 35502.2,
+          "chars": 180
+        },
+        {
+          "ms": 35782.6,
+          "chars": 182
+        },
+        {
+          "ms": 36070.7,
+          "chars": 184
+        },
+        {
+          "ms": 36347.9,
+          "chars": 185
+        },
+        {
+          "ms": 36628.5,
+          "chars": 186
+        },
+        {
+          "ms": 39103.1,
+          "chars": 190
+        },
+        {
+          "ms": 39381.9,
+          "chars": 191
+        },
+        {
+          "ms": 39661.1,
+          "chars": 193
+        },
+        {
+          "ms": 39950.8,
+          "chars": 196
+        },
+        {
+          "ms": 40243.3,
+          "chars": 198
+        },
+        {
+          "ms": 40523.7,
+          "chars": 199
+        },
+        {
+          "ms": 40799.9,
+          "chars": 201
+        },
+        {
+          "ms": 41085,
+          "chars": 203
+        },
+        {
+          "ms": 41363.2,
+          "chars": 205
+        },
+        {
+          "ms": 41641.7,
+          "chars": 206
+        },
+        {
+          "ms": 41920.7,
+          "chars": 207
+        },
+        {
+          "ms": 42208.4,
+          "chars": 209
+        },
+        {
+          "ms": 42485.3,
+          "chars": 210
+        },
+        {
+          "ms": 42761.4,
+          "chars": 212
+        },
+        {
+          "ms": 43041.2,
+          "chars": 213
+        }
+      ],
+      "checks": [
+        {
+          "name": "Chinese received",
+          "passed": true
+        },
+        {
+          "name": "No exposed thinking or invalid decoding",
+          "passed": true
+        },
+        {
+          "name": "Final stream equals result",
+          "passed": true
+        },
+        {
+          "name": "Multiple distinct streamed prefixes",
+          "passed": true
+        },
+        {
+          "name": "production code unchanged",
+          "passed": true
+        },
+        {
+          "name": "Linux",
+          "passed": true
+        },
+        {
+          "name": "Windows",
+          "passed": true
+        },
+        {
+          "name": "twenty",
+          "passed": true
+        },
+        {
+          "name": "temporary directory with spaces",
+          "passed": true
+        },
+        {
+          "name": "negative merge recommendation",
+          "passed": true
+        },
+        {
+          "name": "last sentence",
+          "passed": true
+        },
+        {
+          "name": "command line",
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "segments": [
+        {
+          "source": "The test failed because the process exited before writing its output.",
+          "translation": "测试失败是因为进程在写入输出之前已经退出。",
+          "firstHanMs": 1060,
+          "fullMs": 4488.7,
+          "chunks": 12
+        },
+        {
+          "source": "I changed the test to wait for the final message instead of using a fixed delay.",
+          "translation": "我把测试改为等待最终消息，而不是使用固定延迟。",
+          "firstHanMs": 1170.3,
+          "fullMs": 4628.8,
+          "chunks": 12
+        },
+        {
+          "source": "The change does not affect the production code.",
+          "translation": "该更改不会影响生产代码。",
+          "firstHanMs": 999,
+          "fullMs": 2989.5,
+          "chunks": 7
+        },
+        {
+          "source": "To verify the fix, I ran the test twenty times on Linux and Windows.",
+          "translation": "为了验证修复效果，我在Linux和Windows系统上各运行了测试二十次。",
+          "firstHanMs": 1161.4,
+          "fullMs": 6284.1,
+          "chunks": 18
+        },
+        {
+          "source": "All twenty runs passed on Linux.",
+          "translation": "所有二十次运行在Linux上都通过了。",
+          "firstHanMs": 960.6,
+          "fullMs": 4056.4,
+          "chunks": 11
+        },
+        {
+          "source": "Two runs failed on Windows when the temporary directory contained spaces.",
+          "translation": "两个运行在Windows系统上失败，当临时目录包含空格时。",
+          "firstHanMs": 1083.5,
+          "fullMs": 5557.9,
+          "chunks": 16
+        },
+        {
+          "source": "I recommend keeping the original timeout until we understand the remaining failures.",
+          "translation": "我建议在我们了解剩余故障之前保持原始超时设置。",
+          "firstHanMs": 1098.2,
+          "fullMs": 5063.5,
+          "chunks": 14
+        },
+        {
+          "source": "Do not merge this change into the release branch yet.",
+          "translation": "不要将此更改合并到发布分支中。",
+          "firstHanMs": 1036,
+          "fullMs": 3851.1,
+          "chunks": 10
+        },
+        {
+          "source": "The next step is to collect the complete command line and compare the arguments passed to the child process.",
+          "translation": "下一步是收集完整的命令行，并比较传递给子进程的参数。",
+          "firstHanMs": 2183,
+          "fullMs": 6406.9,
+          "chunks": 15
+        }
+      ],
+      "firstHanMs": 1060,
+      "fullMs": 43327.1,
+      "translation": "测试失败是因为进程在写入输出之前已经退出。 我把测试改为等待最终消息，而不是使用固定延迟。 该更改不会影响生产代码。 为了验证修复效果，我在Linux和Windows系统上各运行了测试二十次。 所有二十次运行在Linux上都通过了。 两个运行在Windows系统上失败，当临时目录包含空格时。 我建议在我们了解剩余故障之前保持原始超时设置。 不要将此更改合并到发布分支中。 下一步是收集完整的命令行，并比较传递给子进程的参数。",
+      "firstChunkMs": 1060,
+      "uniqueChunks": 115
+    },
+    {
+      "mode": "released-worker",
+      "id": "skipped-test",
+      "source": "The test suite finished with two failures and one skipped test.",
+      "stream": [
+        {
+          "ms": 1134.9,
+          "chars": 2
+        },
+        {
+          "ms": 1417.7,
+          "chars": 3
+        },
+        {
+          "ms": 1691.7,
+          "chars": 4
+        },
+        {
+          "ms": 1978.4,
+          "chars": 6
+        },
+        {
+          "ms": 2254.5,
+          "chars": 7
+        },
+        {
+          "ms": 2531.3,
+          "chars": 10
+        },
+        {
+          "ms": 2807.6,
+          "chars": 12
+        },
+        {
+          "ms": 3091.2,
+          "chars": 13
+        },
+        {
+          "ms": 3367.4,
+          "chars": 15
+        },
+        {
+          "ms": 3644.6,
+          "chars": 16
+        },
+        {
+          "ms": 3928.8,
+          "chars": 18
+        },
+        {
+          "ms": 4206,
+          "chars": 20
+        },
+        {
+          "ms": 4482.1,
+          "chars": 21
+        }
+      ],
+      "checks": [
+        {
+          "name": "Chinese received",
+          "passed": true
+        },
+        {
+          "name": "No exposed thinking or invalid decoding",
+          "passed": true
+        },
+        {
+          "name": "Final stream equals result",
+          "passed": true
+        },
+        {
+          "name": "failure",
+          "passed": true
+        },
+        {
+          "name": "skip",
+          "passed": true
+        },
+        {
+          "name": "count of two",
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "firstHanMs": 1134.9,
+      "fullMs": 4758.4,
+      "translation": "测试套件结束时有两个失败和一个跳过的测试。",
+      "firstChunkMs": 1134.9,
+      "uniqueChunks": 13
+    },
+    {
+      "mode": "released-worker",
+      "id": "network-outage",
+      "source": "The log contains no evidence of a network outage.",
+      "stream": [
+        {
+          "ms": 995.5,
+          "chars": 1
+        },
+        {
+          "ms": 1281.3,
+          "chars": 2
+        },
+        {
+          "ms": 1561.8,
+          "chars": 3
+        },
+        {
+          "ms": 1837.6,
+          "chars": 5
+        },
+        {
+          "ms": 2114.1,
+          "chars": 7
+        },
+        {
+          "ms": 2402.4,
+          "chars": 9
+        },
+        {
+          "ms": 2679.7,
+          "chars": 10
+        },
+        {
+          "ms": 2955.9,
+          "chars": 12
+        },
+        {
+          "ms": 3233.6,
+          "chars": 13
+        }
+      ],
+      "checks": [
+        {
+          "name": "Chinese received",
+          "passed": true
+        },
+        {
+          "name": "No exposed thinking or invalid decoding",
+          "passed": true
+        },
+        {
+          "name": "Final stream equals result",
+          "passed": true
+        },
+        {
+          "name": "network outage",
+          "passed": true
+        },
+        {
+          "name": "negative evidence",
+          "passed": true
+        },
+        {
+          "name": "not a vulnerability",
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "firstHanMs": 995.5,
+      "fullMs": 3523.6,
+      "translation": "日志中没有网络中断的证据。",
+      "firstChunkMs": 995.5,
+      "uniqueChunks": 9
+    },
+    {
+      "mode": "released-worker",
+      "id": "audio-modes",
+      "source": "The device supports mono audio at 16 kHz and stereo audio at 48 kHz.",
+      "stream": [
+        {
+          "ms": 1186.5,
+          "chars": 1
+        },
+        {
+          "ms": 1464.2,
+          "chars": 3
+        },
+        {
+          "ms": 1741.1,
+          "chars": 5
+        },
+        {
+          "ms": 2028.8,
+          "chars": 6
+        },
+        {
+          "ms": 2309.3,
+          "chars": 7
+        },
+        {
+          "ms": 2586,
+          "chars": 11
+        },
+        {
+          "ms": 2864.6,
+          "chars": 12
+        },
+        {
+          "ms": 3148.1,
+          "chars": 14
+        },
+        {
+          "ms": 3430.1,
+          "chars": 16
+        },
+        {
+          "ms": 3707,
+          "chars": 17
+        },
+        {
+          "ms": 3994.9,
+          "chars": 18
+        },
+        {
+          "ms": 4274.9,
+          "chars": 19
+        },
+        {
+          "ms": 4551.3,
+          "chars": 23
+        },
+        {
+          "ms": 4826.8,
+          "chars": 25
+        },
+        {
+          "ms": 5113.2,
+          "chars": 26
+        },
+        {
+          "ms": 5389,
+          "chars": 28
+        },
+        {
+          "ms": 5665.8,
+          "chars": 29
+        }
+      ],
+      "checks": [
+        {
+          "name": "Chinese received",
+          "passed": true
+        },
+        {
+          "name": "No exposed thinking or invalid decoding",
+          "passed": true
+        },
+        {
+          "name": "Final stream equals result",
+          "passed": true
+        },
+        {
+          "name": "16 kHz",
+          "passed": true
+        },
+        {
+          "name": "48 kHz",
+          "passed": true
+        },
+        {
+          "name": "mono",
+          "passed": true
+        },
+        {
+          "name": "stereo",
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "firstHanMs": 1186.5,
+      "fullMs": 5950.8,
+      "translation": "该设备支持16 kHz单声道音频和48 kHz立体声音频。",
+      "firstChunkMs": 1186.5,
+      "uniqueChunks": 17
+    },
+    {
+      "mode": "released-worker",
+      "id": "long-code-review",
+      "source": "The test failed because the process exited before writing its output. I changed the test to wait for the final message instead of using a fixed delay. The change does not affect the production code. To verify the fix, I ran the test twenty times on Linux and Windows. All twenty runs passed on Linux. Two runs failed on Windows when the temporary directory contained spaces. I recommend keeping the original timeout until we understand the remaining failures. Do not merge this change into the release branch yet. The next step is to collect the complete command line and compare the arguments passed to the child process.",
+      "stream": [
+        {
+          "ms": 1039.2,
+          "chars": 3
+        },
+        {
+          "ms": 1324.5,
+          "chars": 5
+        },
+        {
+          "ms": 1600.8,
+          "chars": 8
+        },
+        {
+          "ms": 1879.2,
+          "chars": 10
+        },
+        {
+          "ms": 2164.6,
+          "chars": 11
+        },
+        {
+          "ms": 2443.6,
+          "chars": 12
+        },
+        {
+          "ms": 2721,
+          "chars": 13
+        },
+        {
+          "ms": 2997.6,
+          "chars": 15
+        },
+        {
+          "ms": 3283.5,
+          "chars": 17
+        },
+        {
+          "ms": 3559.6,
+          "chars": 19
+        },
+        {
+          "ms": 3834.9,
+          "chars": 21
+        },
+        {
+          "ms": 4112.2,
+          "chars": 22
+        },
+        {
+          "ms": 5569.5,
+          "chars": 25
+        },
+        {
+          "ms": 5850.3,
+          "chars": 27
+        },
+        {
+          "ms": 6130,
+          "chars": 29
+        },
+        {
+          "ms": 6418.7,
+          "chars": 31
+        },
+        {
+          "ms": 6695.8,
+          "chars": 33
+        },
+        {
+          "ms": 6976.8,
+          "chars": 35
+        },
+        {
+          "ms": 7260.1,
+          "chars": 36
+        },
+        {
+          "ms": 7548.1,
+          "chars": 39
+        },
+        {
+          "ms": 7824,
+          "chars": 41
+        },
+        {
+          "ms": 8101.6,
+          "chars": 43
+        },
+        {
+          "ms": 8398.2,
+          "chars": 45
+        },
+        {
+          "ms": 8675.2,
+          "chars": 46
+        },
+        {
+          "ms": 9951.4,
+          "chars": 48
+        },
+        {
+          "ms": 10228.5,
+          "chars": 50
+        },
+        {
+          "ms": 10514.7,
+          "chars": 52
+        },
+        {
+          "ms": 10791.2,
+          "chars": 54
+        },
+        {
+          "ms": 11069.6,
+          "chars": 56
+        },
+        {
+          "ms": 11347.1,
+          "chars": 58
+        },
+        {
+          "ms": 11635.5,
+          "chars": 59
+        },
+        {
+          "ms": 13071.8,
+          "chars": 62
+        },
+        {
+          "ms": 13355.1,
+          "chars": 64
+        },
+        {
+          "ms": 13644.2,
+          "chars": 66
+        },
+        {
+          "ms": 13919.3,
+          "chars": 68
+        },
+        {
+          "ms": 14197.7,
+          "chars": 69
+        },
+        {
+          "ms": 14477.6,
+          "chars": 71
+        },
+        {
+          "ms": 14765.8,
+          "chars": 76
+        },
+        {
+          "ms": 15043.5,
+          "chars": 77
+        },
+        {
+          "ms": 15325.9,
+          "chars": 84
+        },
+        {
+          "ms": 15616.3,
+          "chars": 86
+        },
+        {
+          "ms": 15896,
+          "chars": 87
+        },
+        {
+          "ms": 16172.6,
+          "chars": 88
+        },
+        {
+          "ms": 16449.7,
+          "chars": 90
+        },
+        {
+          "ms": 16736.8,
+          "chars": 91
+        },
+        {
+          "ms": 17023.6,
+          "chars": 93
+        },
+        {
+          "ms": 17303.5,
+          "chars": 95
+        },
+        {
+          "ms": 17590.6,
+          "chars": 96
+        },
+        {
+          "ms": 17881.6,
+          "chars": 97
+        },
+        {
+          "ms": 19121.3,
+          "chars": 100
+        },
+        {
+          "ms": 19397.1,
+          "chars": 102
+        },
+        {
+          "ms": 19672.9,
+          "chars": 103
+        },
+        {
+          "ms": 19985.3,
+          "chars": 105
+        },
+        {
+          "ms": 20262.2,
+          "chars": 106
+        },
+        {
+          "ms": 20537.6,
+          "chars": 111
+        },
+        {
+          "ms": 20824.1,
+          "chars": 112
+        },
+        {
+          "ms": 21111,
+          "chars": 113
+        },
+        {
+          "ms": 21391.4,
+          "chars": 115
+        },
+        {
+          "ms": 21668.5,
+          "chars": 116
+        },
+        {
+          "ms": 21954.5,
+          "chars": 117
+        },
+        {
+          "ms": 23298.6,
+          "chars": 120
+        },
+        {
+          "ms": 23574.5,
+          "chars": 122
+        },
+        {
+          "ms": 23852.2,
+          "chars": 123
+        },
+        {
+          "ms": 24142.6,
+          "chars": 130
+        },
+        {
+          "ms": 24421.3,
+          "chars": 132
+        },
+        {
+          "ms": 24699.9,
+          "chars": 133
+        },
+        {
+          "ms": 24986.6,
+          "chars": 135
+        },
+        {
+          "ms": 25275.7,
+          "chars": 136
+        },
+        {
+          "ms": 25550.2,
+          "chars": 137
+        },
+        {
+          "ms": 25826.1,
+          "chars": 139
+        },
+        {
+          "ms": 26111,
+          "chars": 141
+        },
+        {
+          "ms": 26387.5,
+          "chars": 143
+        },
+        {
+          "ms": 26663.2,
+          "chars": 144
+        },
+        {
+          "ms": 26938.6,
+          "chars": 145
+        },
+        {
+          "ms": 27223.2,
+          "chars": 146
+        },
+        {
+          "ms": 27498.6,
+          "chars": 147
+        },
+        {
+          "ms": 28870.8,
+          "chars": 149
+        },
+        {
+          "ms": 29152.1,
+          "chars": 151
+        },
+        {
+          "ms": 29427.4,
+          "chars": 152
+        },
+        {
+          "ms": 29703.9,
+          "chars": 154
+        },
+        {
+          "ms": 29982.4,
+          "chars": 156
+        },
+        {
+          "ms": 30272.9,
+          "chars": 158
+        },
+        {
+          "ms": 30548,
+          "chars": 160
+        },
+        {
+          "ms": 30827.3,
+          "chars": 162
+        },
+        {
+          "ms": 31108.3,
+          "chars": 164
+        },
+        {
+          "ms": 31401.6,
+          "chars": 166
+        },
+        {
+          "ms": 31708.4,
+          "chars": 167
+        },
+        {
+          "ms": 31991.3,
+          "chars": 168
+        },
+        {
+          "ms": 32274.9,
+          "chars": 170
+        },
+        {
+          "ms": 32549.1,
+          "chars": 171
+        },
+        {
+          "ms": 33874.4,
+          "chars": 174
+        },
+        {
+          "ms": 34149,
+          "chars": 175
+        },
+        {
+          "ms": 34432.6,
+          "chars": 176
+        },
+        {
+          "ms": 34711.3,
+          "chars": 178
+        },
+        {
+          "ms": 34988.7,
+          "chars": 180
+        },
+        {
+          "ms": 35266.6,
+          "chars": 181
+        },
+        {
+          "ms": 35550.5,
+          "chars": 183
+        },
+        {
+          "ms": 35829.9,
+          "chars": 185
+        },
+        {
+          "ms": 36112.4,
+          "chars": 186
+        },
+        {
+          "ms": 36410.1,
+          "chars": 187
+        },
+        {
+          "ms": 38895,
+          "chars": 190
+        },
+        {
+          "ms": 39171.3,
+          "chars": 191
+        },
+        {
+          "ms": 39450.2,
+          "chars": 193
+        },
+        {
+          "ms": 39739,
+          "chars": 196
+        },
+        {
+          "ms": 40015.9,
+          "chars": 198
+        },
+        {
+          "ms": 40293.5,
+          "chars": 199
+        },
+        {
+          "ms": 40575.6,
+          "chars": 201
+        },
+        {
+          "ms": 40855.3,
+          "chars": 203
+        },
+        {
+          "ms": 41133.1,
+          "chars": 205
+        },
+        {
+          "ms": 41412.3,
+          "chars": 206
+        },
+        {
+          "ms": 41697.6,
+          "chars": 207
+        },
+        {
+          "ms": 41983.1,
+          "chars": 209
+        },
+        {
+          "ms": 42262.3,
+          "chars": 210
+        },
+        {
+          "ms": 42538.5,
+          "chars": 212
+        },
+        {
+          "ms": 42826.5,
+          "chars": 213
+        }
+      ],
+      "checks": [
+        {
+          "name": "Chinese received",
+          "passed": true
+        },
+        {
+          "name": "No exposed thinking or invalid decoding",
+          "passed": true
+        },
+        {
+          "name": "Final stream equals result",
+          "passed": true
+        },
+        {
+          "name": "Multiple distinct streamed prefixes",
+          "passed": true
+        },
+        {
+          "name": "production code unchanged",
+          "passed": true
+        },
+        {
+          "name": "Linux",
+          "passed": true
+        },
+        {
+          "name": "Windows",
+          "passed": true
+        },
+        {
+          "name": "twenty",
+          "passed": true
+        },
+        {
+          "name": "temporary directory with spaces",
+          "passed": true
+        },
+        {
+          "name": "negative merge recommendation",
+          "passed": true
+        },
+        {
+          "name": "last sentence",
+          "passed": true
+        },
+        {
+          "name": "command line",
+          "passed": true
+        }
+      ],
+      "passed": true,
+      "firstHanMs": 1039.2,
+      "fullMs": 43103.7,
+      "translation": "测试失败是因为进程在写入输出之前已经退出。 我把测试改为等待最终消息，而不是使用固定延迟。 该更改不会影响生产代码。 为了验证修复效果，我在Linux和Windows系统上各运行了测试二十次。 所有二十次运行在Linux上都通过了。 两个运行在Windows系统上失败，当临时目录包含空格时。 我建议在我们了解剩余故障之前保持原始超时设置。 不要将此更改合并到发布分支中。 下一步是收集完整的命令行，并比较传递给子进程的参数。",
+      "firstChunkMs": 1039.2,
+      "uniqueChunks": 115
+    }
+  ],
+  "failures": [],
+  "sourceSha256": "ad984ed1eb21a74bf349fb99da226b420022262ffcf6c7d29e8256b3501adbc3",
+  "ollamaVersion": "0.40.24",
+  "installed": {
+    "tag": "qwen3:8b",
+    "digest": "10580736daece7de451b38a6f81c616fb9bb607c2f8761ef218eb23b88df141c",
+    "size": 5225387792,
+    "family": "qwen3",
+    "parameters": "8.2B",
+    "quantization": "Q4_K_M"
+  },
+  "release": {
+    "version": "1.6.1",
+    "workerSha256": "5e55c7c2ee874254e210b21a2b47279a0090745a199282b643dd5ea7452e7a55"
+  },
+  "finished": "2026-12-19T11:24:45.276Z"
+}

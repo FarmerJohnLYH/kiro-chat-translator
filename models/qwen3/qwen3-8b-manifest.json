@@ -1,0 +1,22 @@
+{
+  "release": "offline-qwen3-v1",
+  "model": "qwen3:8b",
+  "sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+  "parts": [
+    {
+      "name": "qwen3-8b-q4_k_m.gguf.part001",
+      "bytes": 1900000000,
+      "sha256": "dfce8c1af813d1d6386b7d9d735300255bfaa3943796577c5764a59bc6c5eef3"
+    },
+    {
+      "name": "qwen3-8b-q4_k_m.gguf.part002",
+      "bytes": 1900000000,
+      "sha256": "a25da73d56d753efe97430da514a4cdc78063d2d37dad0c1076e13874d6f4380"
+    },
+    {
+      "name": "qwen3-8b-q4_k_m.gguf.part003",
+      "bytes": 1425374496,
+      "sha256": "2a951fc16abfbe2063d71c6d5ad193c1cafdd41fe0184d3eb326d46888910698"
+    }
+  ]
+}
