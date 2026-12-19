@@ -53,8 +53,19 @@ async function sourceFor(kind, arg, ctx, config, signal) {
   }
   if (kind === 'clipboard') {
     const text = await env.clipboard.readText();
-    if (!text?.trim()) throw Error('剪贴板中没有文本。请用 Kiro 回复旁的复制按钮复制全文。');
+    if (!text?.trim()) throw Error('剪贴板中没有文本。请用聊天回复旁的复制按钮复制全文。');
     return { text, title: '剪贴板' };
+  }
+  if (kind === 'codex' || kind === 'claude') {
+    const peer = connection(vscode, ctx);
+    const label = kind === 'codex' ? 'Codex' : 'Claude Code';
+    if (peer.remote) throw Error('请在 SSH 远端安装翻译扩展，或复制回复后使用剪贴板翻译。');
+    const replies = await require('./agents').agentReplies(kind, peer.workspaces, signal);
+    if (!replies.length) throw Error('未找到当前项目的 ' + label + ' 本地记录，请复制回复后使用剪贴板翻译。');
+    if (replies.length === 1) return replies[0];
+    return (await win.showQuickPick(replies.map(item => ({
+      label: clean(item.text).slice(0,115), description: fmt.format(item.timestamp), detail:item.title, item
+    })), {title:'选择 ' + label + ' 回复 · 最新在前', matchOnDetail:true}))?.item;
   }
   const location = await sessionOptions(vscode, ctx, config);
   if (!location) return;
@@ -97,12 +108,12 @@ function activate(ctx) {
   const assets = Uri.joinPath(ctx.extensionUri, 'dist', 'media');
   let side, panel, active;
   let snapshot = { notice: '翻译当前会话的最新回复，或选择一条历史回复。' };
-  let last, currentReply;
+  let last, currentReply, agent;
   const ui = modelUI(vscode,ctx,options);
   const engineName = () => {
     try { return lookup(options().provider).label; } catch { return '选择模型'; }
   };
-  const hasKiro = /kiro/i.test(env.appName) || !!vscode.extensions.getExtension('kiro.kiroAgent');
+  const hasKiro = /kiro/i.test(env.appName) || !!vscode.extensions.getExtension('kiro.kiroAgent') || !!vscode.extensions.getExtension('kiro.kiro-for-vscode');
   const accepted = new Set();
 
   function post(msg) {
@@ -127,6 +138,7 @@ function activate(ctx) {
         try { await env.clipboard.writeText(msg.text); ok = true; } catch {}
         return post({ type: 'copied', ok });
       }
+      if (agent && ['latest', 'pick'].includes(msg.type)) return translate(agent);
       if (['latest', 'pick', 'clipboard', 'settings'].includes(msg.type)) await run(base + '.' + msg.type);
     }));
     if (target.onDidChangeVisibility) events.push(target.onDidChangeVisibility(() => { if (target.visible) refresh(); }));
@@ -151,7 +163,7 @@ function activate(ctx) {
     }
     if (panel) panel.reveal();
     else {
-      panel = win.createWebviewPanel(base + '.fallback', 'Kiro 中文翻译', vscode.ViewColumn.Beside, {});
+      panel = win.createWebviewPanel(base + '.fallback', '聊天中文翻译', vscode.ViewColumn.Beside, {});
       attach(panel);
     }
   }
@@ -174,6 +186,7 @@ function activate(ctx) {
       const { prepare } = require('./markdown');
       const doc = prepare(reply.text);
       const title = clean(reply.title).slice(0, 100) + (reply.timestamp ? ' · ' + fmt.format(reply.timestamp) : '');
+      if (kind !== 'again') agent = ['codex','claude'].includes(kind) ? kind : undefined;
       currentReply = kind === 'check' ? undefined : reply;
       displayed = { title, source: doc.render(), engine: config.label };
       if (displayed.source.length > 8 * 1024 * 1024) throw Error('回复排版过大，请分段复制后翻译。');
@@ -227,7 +240,7 @@ function activate(ctx) {
       if (active === job) update({ ...displayed, failed: true, notice: error.message || '翻译失败，请重试。' });
     } finally { if (active === job) active = undefined; }
   }
-  for (const kind of ['latest', 'pick', 'clipboard', 'check']) register(kind, arg => translate(kind, arg));
+  for (const kind of ['latest', 'pick', 'clipboard', 'check', 'codex', 'claude']) register(kind, arg => translate(kind, arg));
   register('folder', async () => {
     try {
       const root = await chooseSessionRoot(vscode, ctx, connection(vscode, ctx));

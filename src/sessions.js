@@ -45,7 +45,7 @@ async function focusedSession(storagePath) {
     if (!sqlite) return;
     db = new sqlite.DatabaseSync(file, { readOnly: true });
     const row = db.prepare(
-      "SELECT value FROM ItemTable WHERE key = 'kiro.kiroagent' COLLATE NOCASE AND length(value) <= 2097152"
+      "SELECT value FROM ItemTable WHERE key COLLATE NOCASE IN ('kiro.kiroagent','kiro.kiro-for-vscode') AND length(value) <= 2097152"
     ).get();
     if (!row) return;
     const value = typeof row.value === 'string' ? row.value : Buffer.from(row.value).toString('utf8');
@@ -254,4 +254,4 @@ async function listReplies({ workspaces = [], storagePath, sessionsRoot, editorI
   return { replies, activeId };
 }
 
-module.exports = { listReplies };
+module.exports = { listReplies, workspaceKey };

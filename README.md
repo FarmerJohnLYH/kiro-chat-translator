@@ -6,6 +6,12 @@
 
 在 Kiro 右侧聊天标题栏点击 **文 / A** 图标，当前会话最近一条回复的中文译文会在原聊天下方展开。默认使用内置离线英译简中模型，无需登录或密钥。
 
+## VS Code 聊天扩展
+
+在 **Codex** 或 **Claude Code** 的聊天侧栏或聊天编辑器标题栏点击翻译图标。也可在命令面板搜索「翻译 Codex 回复」或「翻译 Claude Code 回复」。仅有一条记录时直接翻译，多条时按时间倒序选择。**Kiro for VS Code** 与 Kiro IDE 共用下方入口。
+
+仅匹配工作目录与打开的项目根目录一致的本地记录。读取 ~/.codex/sessions 或 ~/.claude/projects，支持 CODEX_HOME 和 CLAUDE_CONFIG_DIR。最多检查 500 个候选文件，每份读取末尾 2 MiB，最多显示 100 条。SSH 下请把翻译扩展安装在会话所在的远端工作区。云端、WSL 路径不匹配或无记录时，复制完整回复后运行「翻译剪贴板」。
+
 ## 安装与使用
 
 1. 在 Kiro 扩展商店搜索 `YuanhaoLiu.kiro-chat-translator` 并安装。若要离线安装，按 Ctrl+Shift+P，macOS 按 Cmd+Shift+P，运行 `Extensions: Install from VSIX...`，选择安装包。

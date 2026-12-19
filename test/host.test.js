@@ -238,3 +238,28 @@ test('cancelled comparison never requests keys, reads data or uses the network',
   assert.equal(fake.state.size,0);
   assert.equal(fake.secrets.size,0);
 });
+
+for (const kind of ['codex','claude']) test(kind+' project isolation and offline Markdown translation',async t=>{
+  const {fake,options,call,events}=await harness(t);
+  const codex=kind==='codex';
+  const key=codex?'CODEX_HOME':'CLAUDE_CONFIG_DIR';
+  const old=process.env[key];
+  process.env[key]=options.sessionsRoot;
+  t.after(()=>{if(old===undefined) delete process.env[key]; else process.env[key]=old;});
+  const dir=path.join(options.sessionsRoot,codex?'sessions/2026/12/19':'projects/-projects-alpha');
+  await fs.mkdir(dir,{recursive:true});
+  for (const cwd of ['/projects/alpha','/projects/other']){
+    const text=cwd.endsWith('alpha')?'The microphone records audio at a sampling rate of 16 kHz. $x^2$ `sample_rate`':'Wrong project';
+    const message={type:'message',role:'assistant',content:[{type:'thinking',text:'Hidden'},{type:codex?'output_text':'text',text}]};
+    const rows=codex?[{type:'session_meta',payload:{cwd}},{type:'event_msg',payload:{type:'agent_message',message:text}},{type:'response_item',payload:message}]:
+      [{type:'assistant',cwd,message,isSidechain:true},{type:'assistant',cwd,message}];
+    await fs.writeFile(path.join(dir,'rollout-'+path.basename(cwd)+'.jsonl'),rows.map(x=>JSON.stringify(x)).join('\n')+'\n{');
+  }
+  await call(kind);
+  await fake.window.resolve();
+  const v=events.at(-1);
+  assert.match(v.zh,/麦克风/);
+  assert.match(v.zh,/class="katex"/);
+  assert.match(v.zh,/sample_rate/);
+  assert.doesNotMatch(v.source,/Hidden|Wrong project/);
+});

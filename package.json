@@ -1,8 +1,8 @@
 {
   "name": "kiro-chat-translator",
   "displayName": "Kiro Chat Translator · 中文翻译",
-  "description": "在 Kiro 右侧聊天中翻译回复，保留 Markdown、代码和公式。内置离线英译中，支持在线模型、本地大模型、质量排序和 SSH 工作区。",
-  "version": "1.1.0",
+  "description": "在 Kiro、Codex 和 Claude Code 的聊天中翻译回复，保留 Markdown、代码和公式。内置离线英译中，支持在线模型、本地大模型、质量排序和 SSH 工作区。",
+  "version": "1.2.0",
   "publisher": "YuanhaoLiu",
   "private": true,
   "license": "MIT",
@@ -97,6 +97,24 @@
         "category": "Kiro Translate",
         "title": "实测模型翻译效果",
         "icon": "$(graph)"
+      },
+      {
+        "command": "kiroTranslate.codex",
+        "category": "Kiro Translate",
+        "title": "翻译 Codex 回复",
+        "icon": {
+          "light": "media/translate-light.svg",
+          "dark": "media/translate-dark.svg"
+        }
+      },
+      {
+        "command": "kiroTranslate.claude",
+        "category": "Kiro Translate",
+        "title": "翻译 Claude Code 回复",
+        "icon": {
+          "light": "media/translate-light.svg",
+          "dark": "media/translate-dark.svg"
+        }
       }
     ],
     "menus": {
@@ -130,12 +148,32 @@
           "command": "kiroTranslate.benchmark",
           "when": "view == kiroTranslate.reader",
           "group": "2_models"
+        },
+        {
+          "command": "kiroTranslate.codex",
+          "when": "view == chatgpt.sidebarView || view == chatgpt.sidebarSecondaryView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "kiroTranslate.claude",
+          "when": "view == claudeVSCodeSidebar || view == claudeVSCodeSidebarSecondary",
+          "group": "navigation@1"
         }
       ],
       "editor/title": [
         {
           "command": "kiroTranslate.latest",
           "when": "activeCustomEditorId == kiro.views.agentChat",
+          "group": "navigation@1"
+        },
+        {
+          "command": "kiroTranslate.codex",
+          "when": "activeCustomEditorId == chatgpt.conversationEditor",
+          "group": "navigation@1"
+        },
+        {
+          "command": "kiroTranslate.claude",
+          "when": "activeWebviewPanelId == claudeVSCodePanel",
           "group": "navigation@1"
         }
       ],
@@ -149,6 +187,21 @@
           "command": "kiroTranslate.pick",
           "when": "webviewId == 'kiroAgent.chatView' || webviewId == 'kiro.views.agentChat' || webviewId == 'kiroAgent.standaloneChatView'",
           "group": "kiroTranslate@2"
+        },
+        {
+          "command": "kiroTranslate.codex",
+          "when": "webviewId == chatgpt.sidebarView || webviewId == chatgpt.sidebarSecondaryView || webviewId == chatgpt.conversationEditor",
+          "group": "kiroTranslate@1"
+        },
+        {
+          "command": "kiroTranslate.claude",
+          "when": "webviewId == claudeVSCodeSidebar || webviewId == claudeVSCodeSidebarSecondary || webviewId == claudeVSCodePanel",
+          "group": "kiroTranslate@1"
+        },
+        {
+          "command": "kiroTranslate.clipboard",
+          "when": "webviewId == 'kiroAgent.chatView' || webviewId == 'kiro.views.agentChat' || webviewId == 'kiroAgent.standaloneChatView' || webviewId == chatgpt.sidebarView || webviewId == chatgpt.sidebarSecondaryView || webviewId == chatgpt.conversationEditor || webviewId == claudeVSCodeSidebar || webviewId == claudeVSCodeSidebarSecondary || webviewId == claudeVSCodePanel",
+          "group": "kiroTranslate@3"
         }
       ]
     },
