@@ -24,19 +24,19 @@ function settle(job, error, result) {
   next();
 }
 
-function create(root) {
+function create(root,encoder) {
   // ORT 1.21's native module cannot register twice in Worker isolates.
   // A clean Node process also isolates native model memory from the editor.
   const thread = fork(path.join(root, 'offline', 'worker.cjs'), [], {
     execArgv:[], cwd:root, stdio:['ignore','ignore','ignore','ipc'],
-    env:{...process.env,KT_ENCODER:active.encoder||"",ELECTRON_RUN_AS_NODE:'1',NODE_OPTIONS:''}
+    env:{...process.env,KT_ENCODER:encoder||"",ELECTRON_RUN_AS_NODE:'1',NODE_OPTIONS:''}
   });
   workerRoot = root;
   thread.on('message', event => {
     if (worker !== thread || !active) return;
     if(event.error)return settle(active,new Error('离线翻译失败 · '+event.error));
     if (event.result) return settle(active, undefined, event.result);
-    try { active.onProgress?.(event.done, active.texts.length); }
+    try { if(event.delta)return active.onDelta?.(event.delta);active.onProgress?.(event.done, active.texts.length); }
     catch (error) { stop(); settle(active, error); }
   });
   function failed() {
@@ -56,7 +56,7 @@ function next() {
       worker.channel?.unref();
       worker.unref();
       clearTimeout(idleTimer);
-      idleTimer = setTimeout(stop, 60000);
+      idleTimer = setTimeout(stop, 15 * 60_000);
       idleTimer.unref();
     }
     return;
@@ -65,21 +65,21 @@ function next() {
   active = waiting.shift();
   try {
     if (worker && workerRoot !== active.root) stop();
-    worker ||= create(active.root);
+    worker ||= create(active.root,active.encoder);
     worker.channel?.ref();
     worker.ref();
-    worker.send({texts:active.texts,target:active.target});
+    worker.send({texts:active.texts,target:active.target,stream:!!active.onDelta});
   } catch (error) {
     stop();
     settle(active, error);
   }
 }
 
-async function translateOffline(texts, { root, encoder, target='zh',signal, onProgress }) {
+async function translateOffline(texts, { root, encoder, target='zh',signal, onProgress, onDelta }) {
   if (signal?.aborted) throw cancelled();
   if (!texts.length) return [];
   return new Promise((resolve, reject) => {
-    const job = { root, encoder, texts, target, signal, onProgress, resolve, reject };
+    const job = { root, encoder, texts, target, signal, onProgress, onDelta, resolve, reject };
     job.abort = () => {
       if (active === job) stop(); // Interrupt even a synchronous WASM call.
       else {
@@ -95,6 +95,16 @@ async function translateOffline(texts, { root, encoder, target='zh',signal, onPr
   });
 }
 
+// Warm-up is best effort. A request arriving during load awaits the same promise.
+function warmOffline({root,encoder}) {
+  if (worker || active || waiting.length) return;
+  try {
+    worker=create(root,encoder);
+    worker.send({warm:true});
+    next();
+  } catch { stop(); }
+}
+
 function disposeOffline() {
   stop();
   const jobs = waiting.splice(0);
@@ -106,4 +116,4 @@ function disposeOffline() {
   }
 }
 
-module.exports = { translateOffline, disposeOffline };
+module.exports = { translateOffline, disposeOffline, warmOffline };

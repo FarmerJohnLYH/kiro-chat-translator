@@ -172,7 +172,7 @@ function registerAdapters(vscode,register,ctx){
       await vscode.commands.executeCommand('workbench.action.reloadWindow');
   }
   const failed=new Map(),seen=new Set();
-  const keyOf=x=>'kiroTranslate.1.5.checked.'+hash(x.extensionPath+'@'+x.packageJSON.version);
+  const keyOf=x=>'kiroTranslate.1.5.5.checked.'+hash(x.extensionPath+'@'+x.packageJSON.version);
   let status;
   function refresh(){
     if(!failed.size){status?.hide();return;}

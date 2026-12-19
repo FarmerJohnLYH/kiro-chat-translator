@@ -1,23 +1,34 @@
 function messageTranslationButton(api) {
   const pending=new Map();
-  function request(text) {
+  function request(text,onDelta,signal) {
     return new Promise((resolve,reject)=>{
       const id=crypto.randomUUID();
+      function cancel(){
+        if(!pending.delete(id))return;
+        clearTimeout(timer);
+        api.postMessage({type:'kiroTranslate.cancel',id});
+        reject(Error('已取消'));
+      }
+      signal?.addEventListener('abort',cancel,{once:true});
       const timer=setTimeout(()=>{
+        api.postMessage({type:'kiroTranslate.cancel',id});
         pending.delete(id);
         reject(Error('翻译超时，请检查扩展已启用。'));
       },text===undefined ? 10000 : 900000);
       pending.set(id,({data,error})=>{
+        signal?.removeEventListener('abort',cancel);
         clearTimeout(timer);
         if(error || !data) reject(Error(error || '请更新翻译扩展。'));
         else resolve(data);
       });
+      pending.get(id).onDelta=onDelta;
       const event={type:'kiroTranslate.inline',id};
       if(text!==undefined)event.text=text;
       api.postMessage(event);
     });
   }
   window.addEventListener('message',({data})=>{
+    if(data?.type==='kiroTranslate.delta')return pending.get(data.id)?.onDelta?.(data.delta);
     if(data?.type!=='kiroTranslate.result') return;
     const done=pending.get(data.id);
     pending.delete(data.id);
@@ -67,7 +78,31 @@ function messageTranslationButton(api) {
     function fit(){
       if(!frame)frame=requestAnimationFrame(place);
     }
+    let running;
+    function draw(html){
+        // The host escapes raw HTML and renders KaTeX. Drop links and active elements.
+        const tmp=document.createElement('template');
+        tmp.innerHTML=html;
+        tmp.content.querySelectorAll('script,style,iframe,embed,object,img,video,audio,form,link,meta,base,foreignObject').forEach(e=>e.remove());
+        for(const el of tmp.content.querySelectorAll('*')) {
+          for(const name of el.getAttributeNames()) if(/^on|href|src|action/i.test(name)) el.removeAttribute(name);
+        }
+        // The host may have no KaTeX fonts or CSS. Chromium supports MathML.
+        for (const math of tmp.content.querySelectorAll('.katex')) {
+          const formula=math.querySelector('math');
+          if(formula) {
+            formula.querySelectorAll('annotation').forEach(n=>n.remove());
+            math.replaceChildren(formula);
+          }
+        }
+        box.replaceChildren(tmp.content);
+        format();
+    }
     function removeResult(){
+      running?.abort();
+      running=undefined;
+      btn.removeAttribute('aria-busy');
+      btn.title='翻译此回复';
       node.ktObserver?.disconnect();
       node.ktSize?.disconnect();
       if(frame)cancelAnimationFrame(frame);
@@ -113,6 +148,7 @@ function messageTranslationButton(api) {
     btn.onclick=async event=>{
       event.preventDefault();event.stopPropagation();
       if(!event.isTrusted || btn.disabled) return;
+      if(running){removeResult();return;}
       const text=node.ktRead?.();
       if(complete && text===saved && box.isConnected) {
         box.hidden=!box.hidden;
@@ -136,32 +172,35 @@ function messageTranslationButton(api) {
       node.ktSize?.disconnect();
       node.ktSize=new ResizeObserver(fit);
       node.ktSize.observe(box);
-      btn.disabled=true;
+      const job=running=new AbortController();
+      btn.setAttribute('aria-busy','true');
+      btn.title='停止翻译并收起';
       box.textContent='正在离线翻译…';
       try {
         if(typeof text!=='string'||!text.trim()) throw Error('这条回复还没有正文。');
-        const result=await request(text);
-        if(!node.isConnected || text!==node.ktRead?.()) {removeResult();return;}
-        // The host escapes raw HTML and renders KaTeX. Drop links and active elements.
-        const tmp=document.createElement('template');
-        tmp.innerHTML=result.html;
-        tmp.content.querySelectorAll('script,style,iframe,embed,object,img,video,audio,form,link,meta,base,foreignObject').forEach(e=>e.remove());
-        for(const el of tmp.content.querySelectorAll('*')) {
-          for(const name of el.getAttributeNames()) if(/^on|href|src|action/i.test(name)) el.removeAttribute(name);
-        }
-        // The host may have no KaTeX fonts or CSS. Chromium supports MathML.
-        for (const math of tmp.content.querySelectorAll('.katex')) {
-          const formula=math.querySelector('math');
-          if(formula) {
-            formula.querySelectorAll('annotation').forEach(n=>n.remove());
-            math.replaceChildren(formula);
+        const result=await request(text,delta=>{
+          if(running!==job)return;
+          if(!node.isConnected||text!==node.ktRead?.()){removeResult();return;}
+          if(delta.html)draw(delta.html);
+          if(Number.isInteger(delta.index)){
+            const leaf=box.querySelector('[data-kt-part="'+delta.index+'"]');
+            if(leaf)leaf.textContent=delta.value;
           }
-        }
-        box.replaceChildren(tmp.content);
-        format();
+          fit();
+        },job.signal);
+        if(running!==job)return;
+        if(!node.isConnected || text!==node.ktRead?.()) {removeResult();return;}
+        draw(result.html);
         complete=true;
-      } catch(e) {box.textContent=e.message;complete=false;}
-      finally {btn.disabled=false;fit();}
+      } catch(e) {if(running===job){box.textContent=e.message;complete=false;}}
+      finally {
+        if(running===job){
+          running=undefined;
+          btn.removeAttribute('aria-busy');
+          btn.title=complete?'收起或展开译文':'翻译此回复';
+          fit();
+        }
+      }
     };
   };
 }

@@ -7,12 +7,12 @@ const {franc}=require('franc-min');
 env.allowRemoteModels=false;
 env.useFSCache=false;
 env.localModelPath=__dirname+path.sep;
-// The quantized encoder and decoder have an identical 112 MiB embedding range.
+// The quantized encoder and decoder have an identical 125 MiB embedding range.
 env.useCustomCache=true;
 env.customCache={put:async()=>{},match:async key=>{
- if(key.endsWith('encoder_model_quantized.onnx')&&process.env.KT_ENCODER){
+ if(key.endsWith('encoder_model_quantized.onnx')){
    return {status:200,arrayBuffer:async()=>{
-     const data=await require('node:fs/promises').readFile(process.env.KT_ENCODER);
+     const data=await require('node:fs/promises').readFile(process.env.KT_ENCODER||path.join(__dirname,"m2m","onnx","encoder_model_quantized.onnx"));
      if(require('crypto').createHash('sha256').update(data).digest('hex')!==require('../scripts/m2m.json')['onnx/encoder_model_quantized.onnx'])throw Error('编码器校验失败');
      return data.byteOffset===0&&data.length===data.buffer.byteLength?data.buffer:data.buffer.slice(data.byteOffset,data.byteOffset+data.length);
    }};
@@ -21,17 +21,18 @@ env.customCache={put:async()=>{},match:async key=>{
  return {status:200,arrayBuffer:async()=>{
    const fs=require('fs');
    const base=path.join(__dirname,'m2m','onnx');
-   const buffer=Buffer.allocUnsafeSlow(344128178);
-   const start=16777216+5752001,size=117440512;
+   const layout=require('../scripts/decoder-layout.json');
+   const buffer=Buffer.allocUnsafeSlow(layout.bytes);
+   const start=layout.decoderOffset,size=layout.sharedBytes;
    function read(name,pos,count,at){
      const fd=fs.openSync(name==='encoder_model_quantized.onnx'&&process.env.KT_ENCODER||path.join(base,name),'r');
      try {if(fs.readSync(fd,buffer,at,count,pos)!==count)throw Error('模型文件不完整');}
      finally{fs.closeSync(fd);}
    }
    read('decoder.parts',0,start,0);
-   read('encoder_model_quantized.onnx',16777216,size,start);
+   read('encoder_model_quantized.onnx',layout.encoderOffset,size,start);
    read('decoder.parts',start,buffer.length-start-size,start+size);
-   if(require('crypto').createHash('sha256').update(buffer).digest('hex')!==require('../scripts/m2m.json')['onnx/decoder_model_merged_quantized.onnx'])throw Error('模型校验失败');
+   if(require('crypto').createHash('sha256').update(buffer).digest('hex')!==layout.sha256)throw Error('模型校验失败');
    return buffer.buffer;
  }};
 }};
@@ -52,13 +53,21 @@ const terms=new Map(Object.entries({'microphone':'麦克风','sampling rate':'�
 function normalize(s,original,lang,target){
  if(target==='zh' && lang==='en'){
    if(/\bmicrophone\b/i.test(original))s=s.replace(/微型(?=录|记)|话筒|微音器|麦克风机/g,'麦克风');
-   if(/sampl(?:ing|e) rate/i.test(original))s=s.replace(/样品速度|样本率|抽样速度|取样率|采样速度/g,'采样率');
+   if(/input buffer/i.test(original))s=s.replace(/输入泡沫|输入缓冲器/g,'输入缓冲区');
+   if(/sampl(?:ing|e) rate/i.test(original))s=s.replace(/样品率|样品速度|样本率|抽样速度|取样率|采样速度/g,'采样率');
  }
  return target==='zh'?s.replace(/,(?=[\u3400-\u9fff])/g,'，').replace(/\?$/,'？'):s;
 }
-let model;
+let model,loading;
+async function ready(){
+ if(model)return;
+ try{
+   loading ||= pipeline('translation','m2m',{dtype:'q8',device:'cpu',local_files_only:true,session_options:{enableCpuMemArena:false,enableMemPattern:false,graphOptimizationLevel:'all',intraOpNumThreads:Math.min(4,require("node:os").availableParallelism()),interOpNumThreads:1}});
+   model=await loading;
+ }finally{loading=undefined;}
+}
 const cache=new Map();
-async function run(texts,target){
+async function run(texts,target,stream){
  const output=[],work=new Map();
  texts.forEach((input,i)=>{
    const split=target==='zh'&&!/[ぁ-ヿ]/.test(input)?/(\p{Script=Han}+|[，。！？：；\n]+|[|•])/u:/([\n|•]+)/;
@@ -72,30 +81,53 @@ async function run(texts,target){
      const known=cache.get(key)||(target==='zh'&&terms.get(s.toLowerCase()));
      if(known){put(known);continue;}
      if(!work.has(key))work.set(key,{key,s,lang,assign:[]});
-     work.get(key).assign.push(put);
+     if(stream)parts[k]='';
+     work.get(key).assign.push({put,i,part,k});
     }
    }
  });
- if(work.size){
-   model ||=await pipeline('translation','m2m',{dtype:'q8',device:'cpu',local_files_only:true,session_options:{enableCpuMemArena:false,enableMemPattern:false,graphOptimizationLevel:'basic',intraOpNumThreads:2,interOpNumThreads:1}});
- }
+ if(work.size)await ready();
  let ok=0;
+ const initial=stream?output.map(parts=>parts.join('')):undefined;
+ let last=0,first=true;
  for(const {key,s,lang,assign} of work.values()){
+   const ids=[];
+   const preview=value=>{
+     const {i,k,put}=assign[0];
+     put(value);
+     parentPort.postMessage({delta:{index:i,value:output[i].slice(0,k+1).join(''),initial:first?initial:undefined}});
+     first=false;
+   };
+   const streamer=stream?{
+     put(batch){
+       for(const id of batch[0])ids.push(Number(id));
+       if(ids.length<3 || Date.now()-last<70)return;
+       const value=model.tokenizer.decode(ids,{skip_special_tokens:true}).trim();
+       if(!value||value.endsWith('�'))return;
+       preview(normalize(value,s,lang,target));
+       last=Date.now();
+     },
+     end(){}
+   }:null;
+   let translated;
    try {
-     const [r]=await model(s,{src_lang:lang,tgt_lang:target,num_beams:1,max_new_tokens:Math.min(280,Math.max(24,Math.ceil(s.length*1.6))),no_repeat_ngram_size:4});
+     const [r]=await model(s,{streamer,src_lang:lang,tgt_lang:target,num_beams:1,max_new_tokens:Math.min(280,Math.max(24,Math.ceil(s.length*1.6))),no_repeat_ngram_size:4});
      const t=normalize(r.translation_text.trim(),s,lang,target);
      if(t && !/(.{4,})\1{3}/u.test(t)){
-       assign.forEach(f=>f(t));ok++;
+       translated=t;ok++;
        if(cache.size>=512)cache.delete(cache.keys().next().value);
        cache.set(key,t);
      }
    }catch{ /* Keep this fragment, continue with the next language. */ }
+   if(stream)preview(translated||s);
+   for(const {put} of assign)put(translated||s);
    parentPort.postMessage({done:Math.floor(ok*texts.length/work.size)});
  }
  if(work.size&&!ok)throw Error('模型未能翻译正文，已保留原文。');
  return output.map(parts=>parts.join(''));
 }
-parentPort.on('message',async ({texts,target})=>{
- try{parentPort.postMessage({result:await run(texts,target)});}
+parentPort.on('message',async ({texts,target,warm,stream})=>{
+ if(warm){try{await ready();}catch{ /* retry on first request */ }return;}
+ try{parentPort.postMessage({result:await run(texts,target,stream)});}
  catch(e){parentPort.postMessage({error:String(e.message).slice(0,220)});}
 });

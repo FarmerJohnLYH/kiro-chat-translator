@@ -2,7 +2,7 @@
 const vscode = require('vscode');
 const { sessionOptions, connection, chooseSessionRoot } = require('./connection');
 const { listReplies } = require('./sessions');
-const { translateOffline, disposeOffline } = require('./offline');
+const { translateOffline, disposeOffline, warmOffline } = require('./offline');
 const { htmlFor } = require('./reader');
 
 const languages = require('./languages');
@@ -168,23 +168,52 @@ function activate(ctx) {
       attach(panel);
     }
   }
-  async function renderTranslation(doc,cfg,signal,onProgress){
+  function localModel(){
     const dep=vscode.extensions.getExtension('YuanhaoLiu.m2m100-418m-encoder');
     const encoder=dep&&require('node:path').join(dep.extensionPath,'encoder_model_quantized.onnx');
-    const values=await translateOffline(doc.texts,{root:ctx.extensionPath,encoder,target:cfg.target,signal,onProgress});
+    return {root:ctx.extensionPath,encoder};
+  }
+  // Start only on an active chat host. Avoid allocating memory for idle editor windows.
+  const chatIds=['kiro.kiro-for-vscode','kiro.kiroagent','openai.chatgpt','anthropic.claude-code'];
+  function canWarm(){
+    return win.state?.focused && require('node:os').freemem()>2*1024**3 &&
+      chatIds.some(id=>vscode.extensions.getExtension(id)?.isActive);
+  }
+  function startWhenActive(){
+    if(!canWarm())return false;
+    warmOffline(localModel());
+    return true;
+  }
+  if(!startWhenActive()){
+    const timer=setInterval(()=>{if(startWhenActive())clearInterval(timer);},3000);
+    timer.unref();
+    subs.push({dispose:()=>clearInterval(timer)});
+  }
+  if(win.onDidChangeWindowState)subs.push(win.onDidChangeWindowState(e=>{
+    if(e.focused)startWhenActive();
+  }));
+  async function renderTranslation(doc,cfg,signal,onProgress,emit){
+    let first=true;
+    const onDelta=emit?delta=>{
+      if(signal.aborted)return;
+      if(first){delta.html=doc.skeleton(delta.initial);delete delta.initial;first=false;}
+      emit(delta);
+    }:undefined;
+    const values=await translateOffline(doc.texts,{...localModel(),target:cfg.target,signal,onProgress,onDelta});
     return doc.render(values);
   }
 
-  register('inline', async (text) => {
+  async function inline(text,emit,signal=new AbortController().signal){
     const cfg=options();
     if (text===undefined) return {position:cfg.position, language:languages[cfg.target][0]};
     if (typeof text!=='string' || !text.trim() || text.length>maxLength) throw Error('消息为空或超过 256 Ki 字符。');
 
     const doc=require('./markdown').prepare(text,cfg.target);
     if(!doc.texts.length) return {html:doc.render(),language:languages[cfg.target][0]};
-    const html=await renderTranslation(doc,cfg,new AbortController().signal);
+    const html=await renderTranslation(doc,cfg,signal,undefined,emit);
     return {html,language:languages[cfg.target][0]};
-  });
+  }
+  register('inline',text=>inline(text));
   require('./integration').registerAdapters(vscode,register,ctx);
   async function translate(kind, arg) {
     active?.abort();
@@ -215,7 +244,9 @@ function activate(ctx) {
       const onProgress = (done, total) => {
         if (job === active && !signal.aborted) post({ type: 'progress', done, total });
       };
-      const zh = await renderTranslation(doc, cfg, signal, onProgress);
+      const zh = await renderTranslation(doc, cfg, signal, onProgress,delta=>{
+        if(job===active&&!signal.aborted)post({type:'delta',...delta});
+      });
       if (kind === 'check') {
         if (!/麦克风/.test(zh) || !zh.includes('<code>sample_rate</code>') || (zh.match(/class="katex"/g) || []).length !== 3) {
           throw Error('自检未通过，请检查模型及公式资源。');
@@ -254,6 +285,7 @@ function activate(ctx) {
     refresh();
   }));
   subs.push({ dispose() { active?.abort(); panel?.dispose(); disposeOffline(); } });
+  return {streamInline:inline};
 }
 
 module.exports = { activate, deactivate: disposeOffline };

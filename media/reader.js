@@ -22,7 +22,7 @@
     template.innerHTML = html;
     return Array.from(template.content.childNodes).filter(x => x.nodeType === 1 || x.textContent.trim());
   }
-  function show(mode) {
+  function show(mode,keepPosition=false) {
     current = mode;
     tabs.forEach(tab => {
       tab.disabled = !state.zh && tab.dataset.mode !== 'source';
@@ -43,7 +43,7 @@
         content.appendChild(b || a);
       }
     } else if (state[mode]) content.append(...nodes(state[mode]));
-    window.scrollTo(0, 0);
+    if(!keepPosition)window.scrollTo(0, 0);
   }
   tabs.forEach(tab => { tab.onclick = () => show(tab.dataset.mode); });
 
@@ -71,6 +71,14 @@
 
   window.addEventListener('message', event => {
     const value = event.data;
+    if (value?.type === 'delta' && state.busy) {
+      if(value.html)content.replaceChildren(...nodes(value.html));
+      if(Number.isInteger(value.index)){
+        const leaf=content.querySelector('[data-kt-part="'+value.index+'"]');
+        if(leaf)leaf.textContent=value.value;
+      }
+      return;
+    }
     if (value?.type === 'progress') return progress(value.done, value.total);
     if (value?.type === 'copied') {
       clearTimeout(timer);
@@ -79,6 +87,7 @@
       return;
     }
     if (value?.type !== 'view') return;
+    const keepPosition=state.busy&&value.zh;
     state = value;
     el('language').textContent = (value.language || '简体中文') + ' ⌄';
     el('title').textContent = value.title || 'Kiro 回复';
@@ -90,7 +99,7 @@
     document.querySelector('.tabs').hidden = !value.source;
     el('copy').hidden = !value.source || !!value.busy;
     if (value.busy) progress(0, 0);
-    show(value.zh ? 'zh' : 'source');
+    show(value.zh ? 'zh' : 'source',keepPosition);
   });
   send('ready');
 })();

@@ -146,6 +146,9 @@ rules.link_open = (tokens, i) => {
 // HTML or TeX. Every render uses the unmodified original token tree.
 rules.text = (tokens, i, options, env) => {
   const t = tokens[i];
+  if(env.streaming && Number.isInteger(t.meta?.index)){
+    return escape(t.meta.before)+'<span data-kt-part="'+t.meta.index+'">'+escape(env.streaming[t.meta.index]||'')+'</span>'+escape(t.meta.after);
+  }
   const value = t.meta && env.translations?.[t.meta.index];
   if (typeof value !== 'string' || !value.trim()) return escape(t.content);
   return escape(t.meta.before + value.trim() + t.meta.after);
@@ -184,7 +187,7 @@ function prepare(rawMarkdown, target='zh') {
       ? { ...t, children: replacements.get(t) } : t) : tokens;
     return md.renderer.render(body, md.options, { translations });
   }
-  return { texts, render, inline: tokens.filter(t => t.type === 'inline') };
+  return { texts, render, skeleton:initial=>md.renderer.render(tokens,md.options,{streaming:initial||[]}), inline: tokens.filter(t => t.type === 'inline') };
 }
 
 module.exports = { prepare };

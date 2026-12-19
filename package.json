@@ -2,7 +2,7 @@
   "name": "kiro-chat-translator",
   "displayName": "Kiro Chat Translator · 离线多语翻译",
   "description": "使用 M2M100 离线翻译。经同意后自动备份并适配已验证的 Kiro、Codex、Claude Code 聊天脚本。",
-  "version": "1.5.3",
+  "version": "1.5.5",
   "publisher": "YuanhaoLiu",
   "private": true,
   "license": "MIT",
@@ -22,7 +22,9 @@
     "workspace",
     "ui"
   ],
-  "extensionDependencies": ["YuanhaoLiu.m2m100-418m-encoder"],
+  "extensionDependencies": [
+    "YuanhaoLiu.m2m100-418m-encoder"
+  ],
   "categories": [
     "Other"
   ],

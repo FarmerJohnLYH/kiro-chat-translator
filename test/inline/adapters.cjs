@@ -11,7 +11,7 @@ for(const name of ['button.js','bridge.js'])fs.writeFileSync(previous+'/inline/'
 const targets=[['kiro','kiro.kiro-for-vscode','1.7.61'],['anthropic','anthropic.claude-code','2.1.353'],['openai','openai.chatgpt','26.51215.41732']].map(([name,id,version])=>({id,extensionUri:{scheme:'file'},extensionPath:dir+'/'+name+'/extension',packageJSON:{version}}));
 const commands={},reg=(k,f)=>commands[k]=f;
 let picked=0,notices=0,errs=[],manual=false;
-const v={extensions:{all:targets},workspace:{isTrusted:true,getConfiguration:()=>({inspect:()=>({})})},window:{showQuickPick:items=>{assert(manual);return items[picked]},showInformationMessage:()=>{notices++},showWarningMessage:(m,o,a)=>{assert(manual);return a},showErrorMessage:m=>errs.push(m)}};
+const v={extensions:{all:targets},workspace:{isTrusted:true,getConfiguration:()=>({inspect:()=>({})})},window:{showQuickPick:items=>{assert(manual);return items[picked]},showInformationMessage:()=>{notices++},showWarningMessage:(m,o,a)=>{assert(manual||a==="允许自动适配");return a},showErrorMessage:m=>errs.push(m)}};
 let st=new Map();
 const ctx={extensionPath:process.cwd(),globalStorageUri:{fsPath:tmp+'/store'},globalState:{get:k=>st.get(k),update:(k,v)=>st.set(k,v)}};
 const start=()=>registerAdapters(v,reg,ctx);

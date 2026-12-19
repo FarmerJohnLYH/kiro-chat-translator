@@ -1,16 +1,28 @@
-// Only a fixed translation RPC is available to the view.
+// Only fixed translation and cancellation messages are accepted from the view.
 function chatTranslatorBridge(view, vscode) {
   if (view.__ktInline) return;
   view.__ktInline = true;
+  const jobs = new Map();
+  view.onDidDispose?.(()=>{for(const job of jobs.values())job.abort();jobs.clear();});
   view.onDidReceiveMessage(async event => {
-    if (event?.type !== 'kiroTranslate.inline' || typeof event.id !== 'string' ||
-        !/^[a-z0-9-]{1,64}$/i.test(event.id)) return;
-    const response = {type:'kiroTranslate.result', id:event.id};
+    if(typeof event?.id!=='string'||!/^[a-z0-9-]{1,64}$/i.test(event.id))return;
+    const id=event.id;
+    if(event.type==='kiroTranslate.cancel'){jobs.get(id)?.abort();return;}
+    if(event.type!=='kiroTranslate.inline'||jobs.has(id))return;
+    const job=new AbortController();
+    jobs.set(id,job);
+    const response={type:'kiroTranslate.result',id};
     try {
       const ext=vscode.extensions.getExtension('YuanhaoLiu.kiro-chat-translator');
-      if (ext) await ext.activate();
-      response.data=await vscode.commands.executeCommand('kiroTranslate.inline',event.text);
-    } catch(error) { response.error=error.message || '请检查翻译扩展是否启用。'; }
-    await view.postMessage(response);
+      const api=await ext?.activate();
+      if(job.signal.aborted)return;
+      if(api?.streamInline && typeof event.text==='string'){
+        response.data=await api.streamInline(event.text,delta=>{
+          if(!job.signal.aborted)Promise.resolve(view.postMessage({type:'kiroTranslate.delta',id,delta})).catch(()=>job.abort());
+        },job.signal);
+      }else response.data=await vscode.commands.executeCommand('kiroTranslate.inline',event.text);
+    } catch(error) { response.error=error.message||'请检查翻译扩展是否启用。'; }
+    finally{jobs.delete(id);}
+    if(!job.signal.aborted)await view.postMessage(response);
   });
 }
