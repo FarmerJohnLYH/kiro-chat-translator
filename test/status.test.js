@@ -14,7 +14,7 @@ test('status tracks failed extensions, cancellation, disabled settings and remov
     window:{createStatusBarItem(side){assert.equal(side,2);return status},
       showQuickPick(items){picks++;assert.deepEqual(items.map(i=>i.label),['Kiro','Codex','Claude Code']);return items[1]},
       showErrorMessage(){},showWarningMessage(){actions++}}};
-  await registerAdapters(vscode,(k,f)=>commands[k]=f,{subscriptions:[],globalStorageUri:{},globalState:{get(){}}});
+  await registerAdapters(vscode,(k,f)=>commands[k]=f,{subscriptions:[],globalStorageUri:{},globalState:{get:k=>k.includes('.allowAuto.')?true:undefined}});
   assert.ok(visible);
   assert.match(status.text,/点击适配.*3/);
   assert.match(status.tooltip,/ENOENT/);
@@ -62,4 +62,13 @@ test('retry adapts only failed targets and hides after last success',{skip:!proc
   }
   assert.equal(picks,2);
   assert.equal(errors.length,1);
+});
+test('declining auto adaptation persists across restarts without file access',async()=>{
+  const state=new Map();let asks=0;
+  const vscode={workspace:{getConfiguration:()=>({inspect:()=>({})})},extensions:{all:[{id:'openai.chatgpt',extensionUri:{scheme:'file'},extensionPath:'/missing',packageJSON:{version:'1'}}]},
+    window:{showWarningMessage(){asks++}}};
+  const ctx={globalStorageUri:{},globalState:{get:k=>state.get(k),update:(k,v)=>state.set(k,v)}};
+  for(let i=0;i<2;i++)await registerAdapters(vscode,()=>{},ctx);
+  assert.equal(asks,1);
+  assert.equal(state.get('kiroTranslate.allowAuto.openai.chatgpt'),false);
 });

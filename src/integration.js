@@ -213,17 +213,31 @@ function registerAdapters(vscode,register,ctx){
   register('enableInline',()=>manual(false));
   register('undoInline',()=>manual(true));
   register('retryInline',()=>manual(false,true));
+  let asking=false;
+  const consent=x=>'kiroTranslate.allowAuto.'+x.id.toLowerCase();
   async function scan(){
     if(!ctx.globalState||!ctx.globalStorageUri||vscode.workspace.isTrusted===false)return;
     const settings=vscode.workspace.getConfiguration('kiroTranslate');
     const changed=[],errors=[];
     const active=targets().filter(x=>!ctx.globalState.get(opt(x))&&settings.inspect(setting(x))?.globalValue!==false);
-    const keys=new Set(active.map(keyOf));
+    if(asking)return;
+    const fresh=active.filter(x=>ctx.globalState.get(consent(x))===undefined);
+    if(fresh.length){
+      asking=true;
+      try{
+        const allow='允许自动适配';
+        const choice=await w.showWarningMessage('是否允许聊天翻译自动适配 '+fresh.map(x=>labels[kind(x)]).join('、')+'？',
+          {modal:true,detail:'将备份并修改上述扩展的聊天脚本，可能触发完整性提示。仅自动处理已验证版本。可用「还原聊天扩展文件」撤销，取消后仍可通过命令手动适配。'},allow);
+        for(const x of fresh)await ctx.globalState.update(consent(x),choice===allow);
+      }finally{asking=false;}
+      return scan();
+    }
+    const keys=new Set(active.filter(x=>ctx.globalState.get(consent(x))).map(keyOf));
     for(const key of seen)if(!keys.has(key)){seen.delete(key);failed.delete(key);}
     refresh();
     for(const x of active){
       const key=keyOf(x);
-      if(seen.has(key)||ctx.globalState.get(key))continue;
+      if(!keys.has(key)||seen.has(key)||ctx.globalState.get(key))continue;
       seen.add(key);
       try{
         if(await adapt(x,ctx,false,true)){
