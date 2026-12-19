@@ -26,7 +26,7 @@ async function harness(t) {
   const view = { webview, visible:true, onDidDispose(){return stop;} };
   const fake = {
     state, secrets, channel, ConfigurationTarget:{Global:1}, ProgressLocation:{Notification:1},
-    Uri:{ joinPath:path.join }, extensions:{getExtension(){return {};}},
+    Uri:{ joinPath:path.join }, extensions:{getExtension(id){return id==='YuanhaoLiu.m2m100-418m-encoder'?{extensionPath:process.env.KT_ENCODER_ROOT||path.resolve(__dirname,'..','encoder')}:{};}},
     env:{appName:'Kiro', clipboard:{async readText(){throw Error('unexpected clipboard access');}}},
     workspace:{
       workspaceFolders:[{uri:{fsPath:'/projects/alpha'}}],
