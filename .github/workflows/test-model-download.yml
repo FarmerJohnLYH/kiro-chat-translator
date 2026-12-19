@@ -1,0 +1,54 @@
+name: Clean model import and real offline translation
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Download source
+        type: choice
+        options: [draft, public]
+        default: draft
+      cases:
+        description: Combinations of release downloads and runner OS
+        default: '[{"os":"windows-2025","model":"4b"},{"os":"ubuntu-24.04","model":"8b"}]'
+permissions:
+  contents: read
+jobs:
+  download:
+    if: github.ref == 'refs/heads/main' && github.repository == 'FarmerJohnLYH/kiro-chat-translator'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.cases) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      MODEL: ${{ matrix.model }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch installer and offline parts from draft
+        if: inputs.mode == 'draft'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$MODEL" = 4b || "$MODEL" = 8b ]]
+          gh release download offline-qwen3-v1 -p "qwen3-$MODEL-*" -D download
+          echo KT_OFFLINE=1 >> "$GITHUB_ENV"
+      - name: Fetch only installer and manifest from public release
+        if: inputs.mode == 'public'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$MODEL" = 4b || "$MODEL" = 8b ]]
+          mkdir download
+          for suffix in installer.zip manifest.json; do
+            curl -fsSL --retry 4 "https://github.com/FarmerJohnLYH/kiro-chat-translator/releases/download/offline-qwen3-v1/qwen3-$MODEL-$suffix" -o "download/qwen3-$MODEL-$suffix"
+          done
+      - name: Import twice and verify the resulting model with the extension adapter
+        run: python scripts/qwen/test-download.py "${{ matrix.model }}"
