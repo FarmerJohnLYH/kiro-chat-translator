@@ -10,6 +10,13 @@ env.localModelPath=__dirname+path.sep;
 // The quantized encoder and decoder have an identical 112 MiB embedding range.
 env.useCustomCache=true;
 env.customCache={put:async()=>{},match:async key=>{
+ if(key.endsWith('encoder_model_quantized.onnx')&&process.env.KT_ENCODER){
+   return {status:200,arrayBuffer:async()=>{
+     const data=await require('node:fs/promises').readFile(process.env.KT_ENCODER);
+     if(require('crypto').createHash('sha256').update(data).digest('hex')!==require('../scripts/m2m.json')['onnx/encoder_model_quantized.onnx'])throw Error('编码器校验失败');
+     return data.byteOffset===0&&data.length===data.buffer.byteLength?data.buffer:data.buffer.slice(data.byteOffset,data.byteOffset+data.length);
+   }};
+ }
  if(!key.endsWith('decoder_model_merged_quantized.onnx'))return;
  return {status:200,arrayBuffer:async()=>{
    const fs=require('fs');
@@ -17,7 +24,7 @@ env.customCache={put:async()=>{},match:async key=>{
    const buffer=Buffer.allocUnsafeSlow(344128178);
    const start=16777216+5752001,size=117440512;
    function read(name,pos,count,at){
-     const fd=fs.openSync(path.join(base,name),'r');
+     const fd=fs.openSync(name==='encoder_model_quantized.onnx'&&process.env.KT_ENCODER||path.join(base,name),'r');
      try {if(fs.readSync(fd,buffer,at,count,pos)!==count)throw Error('模型文件不完整');}
      finally{fs.closeSync(fd);}
    }
@@ -70,7 +77,7 @@ async function run(texts,target){
    }
  });
  if(work.size){
-   model ||=await pipeline('translation','m2m',{dtype:'q8',device:'cpu',local_files_only:true,session_options:{intraOpNumThreads:2,interOpNumThreads:1}});
+   model ||=await pipeline('translation','m2m',{dtype:'q8',device:'cpu',local_files_only:true,session_options:{enableCpuMemArena:false,enableMemPattern:false,graphOptimizationLevel:'basic',intraOpNumThreads:2,interOpNumThreads:1}});
  }
  let ok=0;
  for(const {key,s,lang,assign} of work.values()){

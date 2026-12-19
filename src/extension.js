@@ -169,7 +169,9 @@ function activate(ctx) {
     }
   }
   async function renderTranslation(doc,cfg,signal,onProgress){
-    const values=await translateOffline(doc.texts,{root:ctx.extensionPath,target:cfg.target,signal,onProgress});
+    const dep=vscode.extensions.getExtension('YuanhaoLiu.m2m100-418m-encoder');
+    const encoder=dep&&require('node:path').join(dep.extensionPath,'encoder_model_quantized.onnx');
+    const values=await translateOffline(doc.texts,{root:ctx.extensionPath,encoder,target:cfg.target,signal,onProgress});
     return doc.render(values);
   }
 

@@ -1,0 +1,6 @@
+{
+ "name":"m2m100-418m-encoder","displayName":"M2M100 418M · Offline Encoder",
+ "publisher":"YuanhaoLiu","version":"1.0.0","description":"Shared quantized ONNX encoder for offline multilingual translation. Installed automatically by Kiro Chat Translator.",
+ "engines":{"vscode":"^1.90.0"},"extensionKind":["workspace","ui"],"main":"./index.js","activationEvents":[],
+ "license":"MIT","icon":"media/icon.png","repository":{"type":"git","url":"https://github.com/FarmerJohnLYH/kiro-chat-translator.git"}
+}

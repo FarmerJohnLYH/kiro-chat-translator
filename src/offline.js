@@ -29,7 +29,7 @@ function create(root) {
   // A clean Node process also isolates native model memory from the editor.
   const thread = fork(path.join(root, 'offline', 'worker.cjs'), [], {
     execArgv:[], cwd:root, stdio:['ignore','ignore','ignore','ipc'],
-    env:{...process.env,ELECTRON_RUN_AS_NODE:'1',NODE_OPTIONS:''}
+    env:{...process.env,KT_ENCODER:active.encoder||"",ELECTRON_RUN_AS_NODE:'1',NODE_OPTIONS:''}
   });
   workerRoot = root;
   thread.on('message', event => {
@@ -75,11 +75,11 @@ function next() {
   }
 }
 
-async function translateOffline(texts, { root, target='zh',signal, onProgress }) {
+async function translateOffline(texts, { root, encoder, target='zh',signal, onProgress }) {
   if (signal?.aborted) throw cancelled();
   if (!texts.length) return [];
   return new Promise((resolve, reject) => {
-    const job = { root, texts, target, signal, onProgress, resolve, reject };
+    const job = { root, encoder, texts, target, signal, onProgress, resolve, reject };
     job.abort = () => {
       if (active === job) stop(); // Interrupt even a synchronous WASM call.
       else {

@@ -13,3 +13,5 @@ media/reader.*
 
 docs/**
 .model/**
+
+encoder/**

@@ -4,7 +4,7 @@ fs.mkdirSync(out,{recursive:true});
 const ort=deps+'/onnxruntime-node';
 const esbuild=require('esbuild');
 esbuild.buildSync({entryPoints:['src/single-worker.cjs'],platform:'node',bundle:true,minify:true,format:'cjs',outfile:out+'/worker.cjs',target:'node18',nodePaths:[deps],alias:{'sharp':path.resolve('scripts/no-images.cjs'),'onnxruntime-node':ort+'/dist/index.js'},external:['../bin/napi-v3/*'],legalComments:'eof'});
-for(const platform of ['win32','linux','darwin'])for(const arch of ['x64','arm64']){
+if(!process.env.KT_KEEP_BIN)for(const platform of ['win32','linux','darwin'])for(const arch of ['x64','arm64']){
  const dir=platform+'/'+arch;
  const dst=out+'/bin/napi-v3/'+dir;
  fs.mkdirSync(dst,{recursive:true});

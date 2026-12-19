@@ -22,3 +22,11 @@ fs.writeFileSync(path.join(root,'NOTICE.txt'),[
  'ONNX Runtime',fs.readFileSync('scripts/licenses/ortlicense'),fs.readFileSync('scripts/licenses/ortnotices'),
  'franc-min, n-gram, trigram-utils, collapse-white-space (Titus Wormer)',fs.readFileSync(deps+'/trigram-utils/license')
 ].join('\n'));
+if(require('../package.json').extensionDependencies?.includes('YuanhaoLiu.m2m100-418m-encoder')){
+ const folder=path.resolve('encoder');
+ fs.mkdirSync(path.join(folder,'media'),{recursive:true});
+ fs.copyFileSync('media/icon.png',path.join(folder,'media/icon.png'));
+ const file='onnx/encoder_model_quantized.onnx';
+ fs.copyFileSync(path.join(dest,file),path.join(folder,path.basename(file)));
+ fs.unlinkSync(path.join(dest,file));
+}
