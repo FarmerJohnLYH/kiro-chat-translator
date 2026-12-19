@@ -35,9 +35,22 @@ GitHub 对每个发布附件[要求小于 2 GiB](https://docs.github.com/en/repo
 
 ## 测试结果
 
+[公开下载实测](https://github.com/FarmerJohnLYH/kiro-chat-translator/actions/runs/50482009278)覆盖四个全新环境。每次只预取导入包和独立校验清单，在空模型目录运行导入脚本。脚本从本仓库公开发布页自动取得权重分片，完成合并、校验和创建模型。再次执行会识别同一份权重并保留已有配置。最后用扩展的本机接口运行四组真实翻译。
+
+| 操作系统 | 模型 | 自动下载、首次导入、重复导入 | 实译 | 九句代码评审首段 / 全文 |
+|---|---|---|---|---|
+| Windows x64 | 4B | 通过 | 4/4 | 0.86 s / 18.03 s |
+| Windows x64 | 8B | 通过 | 4/4 | 0.72 s / 40.48 s |
+| Linux x64 | 4B | 通过 | 4/4 | 1.15 s / 23.14 s |
+| Linux x64 | 8B | 通过 | 4/4 | 0.76 s / 19.69 s |
+
+以上为导入后复测的单次结果。各测试机的处理器与负载不同。4/4 表示这四个样例均满足流式输出和指定语义检查。更长的文本、其他术语及不同运行环境可能出现不同结果。
+
 在全新 Windows 环境下载 4B 分片、全新 Linux 环境下载 8B 分片，分别用安装器离线导入、重复导入及调用实际模型。两套测试都已通过。[查看导入记录](https://github.com/FarmerJohnLYH/kiro-chat-translator/actions/runs/50481675505)。macOS 已通过模拟导入回归，未实测完整模型。
 
-使用 [Ollama 0.40.24](https://github.com/ollama/ollama/releases/tag/v0.40.24) 在两台 4 vCPU、约 16 GB 内存的 Linux x64 测试机运行。4B 测试机使用 AMD EPYC 9V74，8B 使用 Intel Xeon Platinum 8573C。每个模型先跑接口，再跑从 Open VSX 1.6.1 原件中提取的推理进程。验证模型标识、分段流式输出及关键语义。遇到内置回退或截断即判失败。
+### 扩展 1.6.1 正式推理进程
+
+另一次测试使用 [Ollama 0.40.24](https://github.com/ollama/ollama/releases/tag/v0.40.24) 在两台 4 vCPU、约 16 GB 内存的 Linux x64 测试机运行。4B 测试机使用 AMD EPYC 9V74，8B 使用 Intel Xeon Platinum 8573C。每个模型先跑接口，再跑从 Open VSX 1.6.1 原件中提取的推理进程。验证模型标识、分段流式输出及关键语义。遇到内置回退或截断即判失败。
 
 时间单位为秒，每格依次为首次出现中文和全文结束。下面列的是已加载模型的推理进程耗时，未计 IDE 绘制。机器不同，单次样例结果不代表统一跑分，也不能证明 8B 一定更准。
 
