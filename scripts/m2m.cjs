@@ -28,6 +28,7 @@ fs.writeFileSync(path.join(root,'NOTICE.txt'),[
  'ONNX Runtime',fs.readFileSync('scripts/licenses/ortlicense'),fs.readFileSync('scripts/licenses/ortnotices'),
  'franc-min, n-gram, trigram-utils, collapse-white-space (Titus Wormer)',fs.readFileSync(deps+'/trigram-utils/license')
 ].join('\n'));
+fs.appendFileSync(path.join(root,"NOTICE.txt"),["","OpenCC-JS (Traditional to Simplified Chinese)",...["LICENSE","THIRD_PARTY_LICENSES.md","LICENSES/Apache-2.0.txt"].map(f=>fs.readFileSync(path.resolve("node_modules/opencc-js",f)))].join("\n"));
 if(require('../package.json').extensionDependencies?.includes('YuanhaoLiu.m2m100-418m-encoder')){
  const folder=path.resolve('encoder');
  fs.mkdirSync(path.join(folder,'media'),{recursive:true});

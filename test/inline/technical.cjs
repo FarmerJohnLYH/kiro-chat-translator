@@ -1,0 +1,10 @@
+const {technical,split}=require('../../src/technical.cjs');
+const assert=require('node:assert/strict');
+assert.equal(technical('退出两次','retry twice'),'重试两次');
+assert.equal(technical('退出两次','exit twice'),'退出两次');
+assert.equal(technical('記憶體','memory'),'内存');
+assert.equal(technical('客户','customer'),'客户');
+const s='Run v1.5.3. Check the 7.8 ms delay. Keep it below 12 ms.';
+const parts=[...split(s,'zh')];
+assert.equal(parts.join(''),s);
+assert.equal(parts.length,3);

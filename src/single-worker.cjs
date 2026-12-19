@@ -3,6 +3,7 @@ const parentPort={postMessage:m=>process.send(m),on:(name,fn)=>process.on(name,f
 process.on('disconnect',()=>process.exit(0));
 const path=require('node:path');
 const {env,pipeline}=require('@huggingface/transformers');
+const {technical,clause,split:segments,simplify}=require('./technical.cjs');
 const {franc}=require('franc-min');
 env.allowRemoteModels=false;
 env.useFSCache=false;
@@ -41,7 +42,7 @@ const scripts=[['ja',/[ぁ-ヿ]/],['ko',/[가-힣]/],['zh',/\p{Script=Han}/u],['
 function source(s){
   for(const [id,re] of scripts)if(re.test(s))return id;
   if(!/\p{Script=Latin}/u.test(s))return;
-  if(/\b(hello|the|this|you|with|from|your|which|that|how|please)\b/i.test(s))return 'en';
+  if(/\b(hello|the|this|you|with|from|your|which|that|how|please|enabling|disabling|should|without|must|before|after|until|retry|never|each|would|contains|samples|requires|returns|fails|failed|cannot|does|doesn)\b/i.test(s))return 'en';
   if(/[¿¡ñ]|\b(hola|gracias|buenos)\b/i.test(s))return 'es';
   if(/[ãõ]|português|obrigad[oa]|olá/iu.test(s))return 'pt';
   if(/\b(bonjour|merci|salut)\b/i.test(s))return 'fr';
@@ -51,6 +52,7 @@ function source(s){
 }
 const terms=new Map(Object.entries({'microphone':'麦克风','sampling rate':'采样率','sample rate':'采样率','time complexity':'时间复杂度','signal-to-noise ratio':'信噪比','frequency response':'频率响应','hello':'你好','hello!':'你好！','hello! how can i help you?':'你好！有什么可以帮你的吗？','hello, world!':'你好，世界！','hola':'你好','hola, ¿cómo estás?':'你好，你好吗？'}));
 function normalize(s,original,lang,target){
+ if(target==='zh')s=lang==='en'?technical(s,original):simplify(s);
  if(target==='zh' && lang==='en'){
    if(/\bmicrophone\b/i.test(original))s=s.replace(/微型(?=录|记)|话筒|微音器|麦克风机/g,'麦克风');
    if(/input buffer/i.test(original))s=s.replace(/输入泡沫|输入缓冲器/g,'输入缓冲区');
@@ -58,6 +60,7 @@ function normalize(s,original,lang,target){
  }
  return target==='zh'?s.replace(/,(?=[\u3400-\u9fff])/g,'，').replace(/\?$/,'？'):s;
 }
+const fragments=new Map([['run','运行'],['do not run','不要运行'],['never run','切勿运行'],['use','使用'],['return','返回'],['install','安装'],['delete','删除']]);
 let model,loading;
 async function ready(){
  if(model)return;
@@ -73,12 +76,12 @@ async function run(texts,target,stream){
    const split=target==='zh'&&!/[ぁ-ヿ]/.test(input)?/(\p{Script=Han}+|[，。！？：；\n]+|[|•])/u:/([\n|•]+)/;
    const parts=output[i]=[];
    for(const chunk of input.split(split)){
-    for(const part of chunk.match(/.{1,300}(?:\s+|$)|.{1,300}|\n/gus)||[]){
+    for(const part of segments(chunk,target)){
      const k=parts.push(part)-1,s=part.trim(),lang=source(s);
      if(!lang||lang===target||/^[A-Z0-9_.+-]{1,10}$/.test(s))continue;
      const key=target+'\0'+lang+'\0'+s;
      const put=t=>{parts[k]=part.replace(s,()=>t);};
-     const known=cache.get(key)||(target==='zh'&&terms.get(s.toLowerCase()));
+     const known=cache.get(key)||(target==='zh'&&lang==='en'&&(clause(s)||(texts.length>1&&fragments.get(s.toLowerCase()))))||(target==='zh'&&terms.get(s.toLowerCase()));
      if(known){put(known);continue;}
      if(!work.has(key))work.set(key,{key,s,lang,assign:[]});
      if(stream)parts[k]='';
