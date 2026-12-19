@@ -1,0 +1,24 @@
+const fs=require('fs'),path=require('path'),crypto=require('crypto');
+const root=process.env.KT_OUT||path.resolve('offline');
+const dest=path.join(root,'m2m');
+const src=process.env.KT_MODEL||path.resolve('.model');
+const deps=process.env.KT_DEPS||path.resolve('node_modules');
+fs.mkdirSync(path.join(dest,'onnx'),{recursive:true});
+const assets=require('./m2m.json');
+for(const [name,sha] of Object.entries(assets)){
+ const input=path.join(src,name), data=fs.readFileSync(input);
+ if(crypto.createHash('sha256').update(data).digest('hex')!==sha)throw Error('Invalid model asset '+name);
+ if(name.startsWith('onnx/decoder')){
+   const offset=16777216+5752001,end=offset+117440512;
+   const out=path.join(dest,'onnx/decoder.parts');
+   fs.writeFileSync(out,data.subarray(0,offset));
+   fs.appendFileSync(out,data.subarray(end));
+ }else fs.copyFileSync(input,path.join(dest,name));
+}
+fs.writeFileSync(path.join(root,'NOTICE.txt'),[
+ 'M2M100 418M © Facebook, Inc. and its affiliates. Quantized ONNX from https://huggingface.co/Xenova/m2m100_418M . Shared embedding bytes are stored once and restored before inference.',
+ fs.readFileSync('scripts/licenses/MIT.txt'),
+ 'Transformers.js © Hugging Face and contributors',fs.readFileSync(deps+'/@huggingface/transformers/LICENSE'),
+ 'ONNX Runtime',fs.readFileSync('scripts/licenses/ortlicense'),fs.readFileSync('scripts/licenses/ortnotices'),
+ 'franc-min, n-gram, trigram-utils, collapse-white-space (Titus Wormer)',fs.readFileSync(deps+'/trigram-utils/license')
+].join('\n'));

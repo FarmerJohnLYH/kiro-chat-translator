@@ -6,10 +6,9 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 
 process.chdir(path.join(__dirname, '..'));
-for (const [asset, {sha256}] of Object.entries(require('../offline/assets.json'))) {
-  const bytes = fs.readFileSync(path.join('offline', asset));
-  if (crypto.createHash('sha256').update(bytes).digest('hex') !== sha256)
-    throw Error('Invalid offline asset: ' + asset + '. Run node scripts/fetch-offline.js');
+if (!process.env.KT_UI_ONLY) {
+  require('./single.cjs');
+  require('./m2m.cjs');
 }
 const out = 'dist/media';
 fs.mkdirSync(out + '/fonts', {recursive:true});

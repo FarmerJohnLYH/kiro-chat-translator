@@ -1,0 +1,9 @@
+{
+  "generation_config.json": "722210dd0bee7bef4e8e7f9a8574d8c56a2dfff723d73f390ce67892740b9009",
+  "tokenizer.json": "03d9e111731c2d71f39a2c2a88499743e4c251385d07f0384b4349a23ba54363",
+  "special_tokens_map.json": "009ea667e0ca903c10dac22cf7ae3a3a0b173ff33f8c64154fddd8c043805622",
+  "config.json": "1dbdf77ddc7809acd4c54ccf0eab46f840b40174afb1b6f6de8787244e832938",
+  "tokenizer_config.json": "bacfd4b9da25a61e01f17abe660465f616c9a1a3f5e23ab9ad3326c3788f2d9f",
+  "onnx/encoder_model_quantized.onnx": "13a94e354a9140764eb81102d77d3ec6952d796e6f113c651eeb3c3443da0386",
+  "onnx/decoder_model_merged_quantized.onnx": "007654bcabb6cea6fd3bde34ce933137b431330b3755781145d7b6906270b45a"
+}

@@ -5,7 +5,7 @@ const crypto=require('node:crypto');
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
 const apps={'kiro.kiro-for-vscode':'kiro','kiro.kiroagent':'kiro','anthropic.claude-code':'claude','openai.chatgpt':'codex'};
 const marker='/* KT-inline-1.3 */';
-async function plan(dir,id,root){
+async function plan(dir,id,root,originals){
   const app=apps[id.toLowerCase()];
   if(!app) throw Error('不支持的扩展');
   const changes=new Map();
@@ -13,7 +13,7 @@ async function plan(dir,id,root){
     const file=path.join(dir,name);
     if(!changes.has(file)){
       if(await fs.realpath(file)!==file || !(await fs.lstat(file)).isFile()) throw Error('仅可适配普通文件。');
-      const raw=await fs.readFile(file,'utf8');
+      const raw=originals?.get(file)??await fs.readFile(file,'utf8');
       if(raw.includes(marker)) throw Error('已适配，请先还原。');
       changes.set(file,{file,raw,next:raw});
     }
@@ -156,16 +156,41 @@ function registerAdapters(vscode,register,ctx){
        vscode.workspace.getConfiguration('kiroTranslate').inspect('autoEnableKiro')?.globalValue===false)return;
     const x=vscode.extensions.all.find(e=>apps[e.id.toLowerCase()]==='kiro' && e.extensionUri.scheme==='file');
     if(!x)return;
-    const key='kiroTranslate.firstInstall.'+hash(x.extensionPath+'@'+x.packageJSON.version);
+    const key='kiroTranslate.1.4.firstInstall.'+hash(x.extensionPath+'@'+x.packageJSON.version);
     if(ctx.globalState.get(key))return;
     const dir=await fs.realpath(x.extensionPath);
-    const lock=path.join(ctx.globalStorageUri.fsPath,'first-install',hash(dir+'@'+x.packageJSON.version));
+    const lock=path.join(ctx.globalStorageUri.fsPath,'first-install',hash('1.4@'+dir+'@'+x.packageJSON.version));
     await fs.mkdir(path.dirname(lock),{recursive:true});
     try{await fs.mkdir(lock);}catch(e){if(e.code==='EEXIST')return;throw e;}
     await ctx.globalState.update(key,true);
     const host=path.join(dir,'dist','extension.js');
     if(await fs.realpath(host)!==host)throw Error('扩展文件路径异常，未修改。');
-    if((await fs.readFile(host,'utf8')).includes(marker))return;
+    if((await fs.readFile(host,'utf8')).includes(marker)){
+      const backup=path.join(ctx.globalStorageUri.fsPath,'restore',hash(dir));
+      const manifest=path.join(backup,'manifest.json');
+      const entries=JSON.parse(await fs.readFile(manifest,'utf8'));
+      const originals=new Map(),current=new Map();
+      const expected=['e01b7374e339eb57e6bfa7b7a0a66e12a9905fed0d666ffbb43ebbb77540f654',
+        '057b3e8807434361ca54816248536a8787b8e4dbb4be96caafebacdbd7371bc8'];
+      if(entries.length!==2)return;
+      for(const [i,entry] of entries.entries()){
+        const file=path.resolve(dir,entry.name);
+        if(!file.startsWith(dir+path.sep)||await fs.realpath(file)!==file)throw Error('备份路径不匹配');
+        const raw=await fs.readFile(file,'utf8'),original=await fs.readFile(path.join(backup,i+'.orig'),'utf8');
+        if(hash(raw)!==entry.after||hash(original)!==entry.before||entry.before!==expected[i])
+          throw Error('Kiro 脚本或备份与已验证版本不一致，未修改。');
+        originals.set(file,original);current.set(file,raw);
+      }
+      const edits=await plan(dir,x.id,ctx.extensionPath,originals);
+      if(edits.some(({file})=>!current.has(file)))throw Error('文件不匹配');
+      const updated=edits.map(({file,next})=>({file,raw:current.get(file),next})).filter(c=>c.raw!==c.next);
+      if(!updated.length)return;
+      const nextEntries=entries.map((entry,i)=>({...entry,after:hash(edits[i].next)}));
+      const oldManifest=await fs.readFile(manifest,'utf8');
+      await apply([...updated,{file:manifest,raw:oldManifest,next:JSON.stringify(nextEntries)}]);
+      void vscode.window.showInformationMessage('已更新原消息按钮。下次重新打开窗口生效。');
+      return;
+    }
     await run(false,{x});
   }
   return firstInstall().catch(e=>{void vscode.window.showErrorMessage('Kiro 自动适配失败 · '+e.message);});

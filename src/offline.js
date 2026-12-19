@@ -1,6 +1,6 @@
 'use strict';
 const path = require('node:path');
-const { Worker } = require('node:worker_threads');
+const { fork } = require('node:child_process');
 
 let worker, workerRoot, idleTimer, active;
 const waiting = [];
@@ -13,7 +13,7 @@ function stop() {
   clearTimeout(idleTimer);
   const old = worker;
   worker = undefined;
-  old?.terminate().catch(() => {});
+  old?.kill();
 }
 
 function settle(job, error, result) {
@@ -25,10 +25,16 @@ function settle(job, error, result) {
 }
 
 function create(root) {
-  const thread = new Worker(path.join(root, 'offline', 'worker.cjs'), { execArgv: [] });
+  // ORT 1.21's native module cannot register twice in Worker isolates.
+  // A clean Node process also isolates native model memory from the editor.
+  const thread = fork(path.join(root, 'offline', 'worker.cjs'), [], {
+    execArgv:[], cwd:root, stdio:['ignore','ignore','ignore','ipc'],
+    env:{...process.env,ELECTRON_RUN_AS_NODE:'1',NODE_OPTIONS:''}
+  });
   workerRoot = root;
   thread.on('message', event => {
     if (worker !== thread || !active) return;
+    if(event.error)return settle(active,new Error('离线翻译失败 · '+event.error));
     if (event.result) return settle(active, undefined, event.result);
     try { active.onProgress?.(event.done, active.texts.length); }
     catch (error) { stop(); settle(active, error); }
@@ -47,6 +53,7 @@ function next() {
   if (active) return;
   if (!waiting.length) {
     if (worker) {
+      worker.channel?.unref();
       worker.unref();
       clearTimeout(idleTimer);
       idleTimer = setTimeout(stop, 60000);
@@ -59,19 +66,20 @@ function next() {
   try {
     if (worker && workerRoot !== active.root) stop();
     worker ||= create(active.root);
+    worker.channel?.ref();
     worker.ref();
-    worker.postMessage(active.texts);
+    worker.send({texts:active.texts,target:active.target});
   } catch (error) {
     stop();
     settle(active, error);
   }
 }
 
-async function translateOffline(texts, { root, signal, onProgress }) {
+async function translateOffline(texts, { root, target='zh',signal, onProgress }) {
   if (signal?.aborted) throw cancelled();
   if (!texts.length) return [];
   return new Promise((resolve, reject) => {
-    const job = { root, texts, signal, onProgress, resolve, reject };
+    const job = { root, texts, target, signal, onProgress, resolve, reject };
     job.abort = () => {
       if (active === job) stop(); // Interrupt even a synchronous WASM call.
       else {

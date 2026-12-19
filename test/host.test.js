@@ -112,22 +112,6 @@ test('ambiguous latest needs a choice, exact editor id selects the right session
   assert.equal(events.at(-1).zh,undefined);
 });
 
-test('optional model must be accepted before any request and cannot be chosen by a repository',async t=>{
-  const {fake,options,call,events}=await harness(t);
-  options.provider='compatible';
-  fake.env.clipboard.readText=async ()=>'Some text.';
-  let shown;
-  fake.window.showWarningMessage=async (text,opts)=>{shown=opts;return undefined;};
-  await fake.window.resolve();
-  await call('clipboard');
-  assert.equal(shown.modal,true);
-  assert.match(shown.detail,/127\.0\.0\.1/);
-  assert.doesNotMatch(shown.detail,/wrong\.example/);
-  assert.match(events.at(-1).notice,/未发送/);
-  assert.match(events.at(-1).source,/Some text/);
-});
-
-
 test('offline self-test bypasses configured services, clipboard and project history', async t => {
   const {fake,options,events,call}=await harness(t);
   options.provider='compatible';
@@ -136,107 +120,12 @@ test('offline self-test bypasses configured services, clipboard and project hist
   await fake.window.resolve();
   await call('check');
   const result=events.at(-1);
-  assert.equal(result.engine,'离线译中');
+  assert.equal(result.engine,'M2M100 · 离线');
   assert.match(result.title,/远端工作区/);
   assert.match(result.notice,/自检通过/);
   assert.match(result.zh,/信噪比/);
   assert.ok(!result.zh.includes('QXA'));
   assert.equal((result.zh.match(/class="katex"/g)||[]).length,3);
-});
-
-test('contextual translation keeps negation, exact names and formulas', async t => {
-  const {fake,events,call}=await harness(t);
-  fake.env.clipboard.readText=async()=>[
-    'Do **not** call \x60release()\x60 before \x60sync()\x60 has completed.',
-    '',
-    'The **time complexity** of \x60fft()\x60 is $O(n\\log n)$, where $n$ is the number of samples.'
-  ].join('\n');
-  await fake.window.resolve();
-  await call('clipboard');
-  const out=events.at(-1);
-  assert.ok(!out.failed,out.notice);
-  assert.match(out.zh, /不|勿|未|禁/);
-  assert.match(out.zh, /<code>release\(\)<\/code>/);
-  assert.match(out.zh, /<code>sync\(\)<\/code>/);
-  assert.match(out.zh, /<strong>时间复杂度<\/strong>/);
-  assert.doesNotMatch(out.zh,/QX[A-Z]|拨打/);
-  assert.equal((out.zh.match(/class="katex"/g)||[]).length,2);
-});
-
-test('reader model selection retranslates the exact last reply, authorizes destination and protects math',async t=>{
-  const {fake,options,webview,events,call}=await harness(t);
-  let reads=0, confirmations=0, observed;
-  fake.env.clipboard.readText=async()=>{ reads++;return 'Compute $x^2$ with `special()`.'; };
-  await fake.window.resolve();
-  await call('clipboard');
-  fake.window.showQuickPick=async (items,opts)=>{
-    assert.match(opts.title,/重译/);
-    return items.find(i=>i.id==='qwen-mt-plus');
-  };
-  fake.window.showInputBox=async item=>{ assert.equal(item.password,true);return 'fake-credential'; };
-  fake.window.showWarningMessage=async (_,dlg)=>{
-    confirmations++;
-    assert.match(dlg.detail,/dashscope.aliyuncs.com/);
-    return '允许发送';
-  };
-  t.mock.method(globalThis,'fetch',async(url,init)=>{
-    observed={url,init};
-    return new Response(JSON.stringify({choices:[{message:{content:'使用 QXB 计算 QXA。'}}]}));
-  });
-  await webview.receive({type:'models'});
-  assert.equal(reads,1);
-  assert.equal(confirmations,1);
-  assert.equal(options.provider,'qwen-mt-plus');
-  assert.equal(fake.secrets.size,1);
-  assert.equal(observed.init.headers.Authorization,'Bearer fake-credential');
-  assert.doesNotMatch(observed.init.body,/special|x\^2/);
-  assert.equal(events.at(-1).engine,'Qwen-MT Plus');
-  assert.match(events.at(-1).zh,/使用 <code>special\(\)<\/code> 计算 .*class="katex"/);
-  assert.doesNotMatch(JSON.stringify(events),/fake-credential/);
-});
-
-test('model comparison reads only fixed probes, ranks results, separates secrets and never consents for chat',async t=>{
-  const {fake,call,events}=await harness(t);
-  const input=[];
-  fake.window.showInputBox=async()=> 'fake-credential';
-  let confirms=0, rows;
-  fake.window.showWarningMessage=async (_,meta)=>{
-    assert.match(meta.detail,/dashscope/);
-    return ++confirms===1?'开始测评':undefined;
-  };
-  fake.window.showQuickPick=async(items,opts)=>{
-    if (opts.canPickMany) return items.filter(i=>i.id==='qwen-mt-flash'||i.id==='offline');
-    rows=items.filter(i=>i.id);
-  };
-  t.mock.method(globalThis,'fetch',async(_,req)=>{
-    input.push(JSON.parse(req.body).messages[0].content);
-    return new Response(JSON.stringify({choices:[{message:{content:'完全无关的内容'}}]}));
-  });
-  await call('benchmark');
-  await call('models');
-  assert.equal(input.length,10);
-  assert.match(input[0],/ADC/);
-  assert.match(fake.channel.log,/Qwen-MT Flash · 0\/10/);
-  assert.deepEqual(rows.slice(0,2).map(i=>i.id),['offline','qwen-mt-flash']);
-  assert.match(rows[1].description,/0\/10/);
-  assert.doesNotMatch(JSON.stringify([...fake.state]),/fake-credential|ADC|完全无关/);
-  fake.env.clipboard.readText=async()=> 'Do not disclose this.';
-  fake.window.showQuickPick=async items=>items.find(i=>i.id==='qwen-mt-flash');
-  await call('models');
-  await fake.window.resolve();
-  await call('clipboard');
-  assert.equal(input.length,10);
-  assert.equal(confirms,2);
-  assert.match(events.at(-1).notice,/未发送/);
-});
-
-test('cancelled comparison never requests keys, reads data or uses the network',async t=>{
-  const {fake,call}=await harness(t);
-  fake.window.showQuickPick=async items=>items.filter(i=>i.id==='google');
-  fake.window.showWarningMessage=async()=>undefined;
-  await call('benchmark');
-  assert.equal(fake.state.size,0);
-  assert.equal(fake.secrets.size,0);
 });
 
 for (const kind of ['codex','claude']) test(kind+' project isolation and offline Markdown translation',async t=>{
@@ -264,28 +153,16 @@ for (const kind of ['codex','claude']) test(kind+' project isolation and offline
   assert.doesNotMatch(v.source,/Hidden|Wrong project/);
 });
 
-test('inline translation without session or clipboard handles math and alternate languages',async t=>{
-  const {fake,options,call}=await harness(t);
-  options.buttonPosition='left';
-  assert.deepEqual(await call('inline'),{position:'left',language:'简体中文'});
-  const out=await call('inline','The microphone records audio. $x^2$');
-  assert.match(out.html,/麦克风/);
-  assert.match(out.html,/katex/);
-  const mixed = await call('inline','Hola, ¿cómo estás?\n\nहिन्दी भारत की एक राजभाषा है।\n\nOlá, o português é uma língua que viajou pelo mundo.\n\n$x^2$');
-  assert.match(mixed.html,/你好.*印度.*葡萄牙语.*katex/s);
-  await assert.rejects(call('inline','한국어'),/多语模型/);
-  options.targetLanguage='en';
-  await assert.rejects(call('inline','麦克风'),/译为简体中文/);
-  options.provider='qwen-mt-plus';
-  fake.window.showInputBox=async()=> 'test';
-  fake.window.showWarningMessage=async()=> '允许发送';
-  let request;
-  t.mock.method(globalThis,'fetch',async(url,init)=>{
-    request=JSON.parse(init.body);
-    return new Response(JSON.stringify({choices:[{message:{content:'Microphone'}}]}));
-  });
-  const result=await call('inline','麦克风 `foo` $x$');
-  assert.equal(request.translation_options.target_lang,'English');
-  assert.equal(request.messages[0].content,'麦克风');
-  assert.match(result.html,/Microphone.*<code>foo<\/code>.*katex/);
+test('single offline model translates mixed scripts, keeps Chinese, TeX and code; ignores old provider',async t=>{
+ const {options,call}=await harness(t);
+ options.provider='compatible';
+ options.endpoint='https://invalid.example';
+ t.mock.method(globalThis,'fetch',async()=>{throw Error('network access');});
+ const text=['こんにちは','안녕하세요','Привет, как дела?','مرحبا بالعالم','Hello! How can I help you?','原有中文','`run()` $x^2$'].join('\n\n');
+ const {html}=await call('inline',text);
+ assert.doesNotMatch(html,/选择翻译模型|こんにちは|안녕하세요|Привет|مرحبا/);
+ assert.match(html,/您好.*原有中文.*<code>run\(\)<\/code>.*katex/s);
+ options.targetLanguage='en';
+ const en=await call('inline','早上好，今天的天气怎么样？');
+ assert.match(en.html,/[a-z]{3,}/);
 });
