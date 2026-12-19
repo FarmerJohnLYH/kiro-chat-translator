@@ -98,101 +98,116 @@ async function apply(changes){
     throw e;
   }
 }
-function registerAdapters(vscode,register,ctx){
-  const optOut='kiroTranslate.kiroRestored';
-  async function run(undo,autoItem){
-
-    const w=vscode.window;
-    try {
-      const items=vscode.extensions.all.filter(x=>apps[x.id.toLowerCase()] && x.extensionUri.scheme==='file')
-        .map(x=>({label:x.packageJSON.displayName||x.id,description:x.id+' · '+x.packageJSON.version,x}));
-      if(!items.length) throw Error('当前扩展宿主未找到可适配的聊天扩展，请确认安装位置。');
-      const item=autoItem || await w.showQuickPick(items,{title:undo?'还原原消息按钮适配':'选择要添加翻译按钮的扩展'});
-      if(!item) return;
-      const dir=await fs.realpath(item.x.extensionPath);
-      const backup=path.join(ctx.globalStorageUri.fsPath,'restore',hash(dir));
-      const action=undo?'还原':'备份并启用';
-      if(!autoItem && await w.showWarningMessage(action+' · '+item.description,{modal:true,detail:
-        dir+'\n'+(undo?'还原备份文件。':'将修改此扩展的聊天脚本，可能触发完整性提示。升级后可能需要重新适配。可用「还原聊天扩展文件」撤销。')},action)!==action) return;
-      let changes;
-      if(undo){
-        const entries=JSON.parse(await fs.readFile(path.join(backup,'manifest.json'),'utf8'));
-        changes=await Promise.all(entries.map(async({name,before,after},i)=>{
-          const file=path.resolve(dir,name);
-          if(!file.startsWith(dir+path.sep) || await fs.realpath(file)!==file) throw Error('路径不匹配。');
-          const raw=await fs.readFile(file,'utf8'),next=await fs.readFile(path.join(backup,i+'.orig'),'utf8');
-          if(hash(raw)!==after||hash(next)!==before) throw Error('扩展已更新或备份发生变化，未覆盖。');
-          return {file,raw,next};
-        }));
-      }else{
-        changes=await plan(dir,item.x.id,ctx.extensionPath);
-        if(autoItem){
-          const expected=['e01b7374e339eb57e6bfa7b7a0a66e12a9905fed0d666ffbb43ebbb77540f654',
-            '057b3e8807434361ca54816248536a8787b8e4dbb4be96caafebacdbd7371bc8'];
-          if(changes.length!==expected.length || changes.some((c,i)=>hash(c.raw)!==expected[i]))
-            throw Error('该 Kiro 构建未通过自动适配校验，未修改。');
-        }
-        await fs.mkdir(backup,{recursive:true});
-        const entries=[];
-        for(const [i,{file,raw,next}] of changes.entries()){
-          await fs.writeFile(path.join(backup,i+'.orig'),raw);
-          entries.push({name:path.relative(dir,file),before:hash(raw),after:hash(next)});
-        }
-        await fs.writeFile(path.join(backup,'manifest.json'),JSON.stringify(entries));
-      }
-      await apply(changes);
-      if(apps[item.x.id.toLowerCase()]==='kiro')
-        await ctx.globalState?.update(optOut,undo);
-      const message=autoItem?'已备份并启用 Kiro 原消息翻译按钮。下次打开窗口生效，可运行「还原聊天扩展文件」撤销。':'完成。重新加载窗口后生效。';
-      if(await w.showInformationMessage(message,'重新加载')==='重新加载')
-        await vscode.commands.executeCommand('workbench.action.reloadWindow');
-    }catch(e){void w.showErrorMessage('原消息适配失败 · '+e.message);}
+const verified=require('./verified.json');
+const labels={kiro:'Kiro',codex:'Codex',claude:'Claude Code'};
+const kind=x=>apps[x.id.toLowerCase()];
+const opt=x=>'kiroTranslate.'+kind(x)+'Restored';
+const setting=x=>'autoEnable'+(kind(x)==='claude'?'Claude':labels[kind(x)]);
+function checkBuild(changes,x){
+  const known=verified[kind(x)];
+  if(changes.length!==known.length || changes.some((c,i)=>hash(c.raw)!==known[i]))
+    throw Error('版本未验证，已跳过，不会覆盖原脚本。');
+}
+async function adapt(x,ctx,undo,automatic){
+  const dir=await fs.realpath(x.extensionPath);
+  const storage=ctx.globalStorageUri.fsPath;
+  const backup=path.join(storage,'restore',hash(dir));
+  const manifest=path.join(backup,'manifest.json');
+  const main=path.join(dir,{kiro:'dist/extension.js',codex:'out/extension.js',claude:'extension.js'}[kind(x)]);
+  if(await fs.realpath(main)!==main||!(await fs.lstat(main)).isFile())throw Error('扩展路径不匹配。');
+  const lock=path.join(storage,'locks',hash(dir));
+  await fs.mkdir(path.dirname(lock),{recursive:true});
+  try{await fs.mkdir(lock);}catch(e){
+    if(e.code==='EEXIST'&&automatic)return false;
+    throw e;
   }
-  register('enableInline',()=>run(false));
-  register('undoInline',()=>run(true));
-  async function firstInstall(){
-    if(!ctx.globalState || !ctx.globalStorageUri || !vscode.extensions.all ||
-       ctx.globalState.get(optOut) || vscode.workspace.isTrusted===false ||
-       vscode.workspace.getConfiguration('kiroTranslate').inspect('autoEnableKiro')?.globalValue===false)return;
-    const x=vscode.extensions.all.find(e=>apps[e.id.toLowerCase()]==='kiro' && e.extensionUri.scheme==='file');
-    if(!x)return;
-    const key='kiroTranslate.1.4.firstInstall.'+hash(x.extensionPath+'@'+x.packageJSON.version);
-    if(ctx.globalState.get(key))return;
-    const dir=await fs.realpath(x.extensionPath);
-    const lock=path.join(ctx.globalStorageUri.fsPath,'first-install',hash('1.4@'+dir+'@'+x.packageJSON.version));
-    await fs.mkdir(path.dirname(lock),{recursive:true});
-    try{await fs.mkdir(lock);}catch(e){if(e.code==='EEXIST')return;throw e;}
-    await ctx.globalState.update(key,true);
-    const host=path.join(dir,'dist','extension.js');
-    if(await fs.realpath(host)!==host)throw Error('扩展文件路径异常，未修改。');
-    if((await fs.readFile(host,'utf8')).includes(marker)){
-      const backup=path.join(ctx.globalStorageUri.fsPath,'restore',hash(dir));
-      const manifest=path.join(backup,'manifest.json');
-      const entries=JSON.parse(await fs.readFile(manifest,'utf8'));
+  try{
+    const installed=(await fs.readFile(main,'utf8')).includes(marker);
+    if(undo||installed){
+      if(!installed)throw Error('当前安装未适配，无需还原。');
+      const old=await fs.readFile(manifest,'utf8').catch(()=>{throw Error('未找到原始备份，已跳过。');});
+      const entries=JSON.parse(old);
       const originals=new Map(),current=new Map();
-      const expected=['e01b7374e339eb57e6bfa7b7a0a66e12a9905fed0d666ffbb43ebbb77540f654',
-        '057b3e8807434361ca54816248536a8787b8e4dbb4be96caafebacdbd7371bc8'];
-      if(entries.length!==2)return;
       for(const [i,entry] of entries.entries()){
         const file=path.resolve(dir,entry.name);
-        if(!file.startsWith(dir+path.sep)||await fs.realpath(file)!==file)throw Error('备份路径不匹配');
+        if(!file.startsWith(dir+path.sep)||await fs.realpath(file)!==file)throw Error('备份路径不匹配。');
         const raw=await fs.readFile(file,'utf8'),original=await fs.readFile(path.join(backup,i+'.orig'),'utf8');
-        if(hash(raw)!==entry.after||hash(original)!==entry.before||entry.before!==expected[i])
-          throw Error('Kiro 脚本或备份与已验证版本不一致，未修改。');
+        if(hash(raw)!==entry.after||hash(original)!==entry.before)throw Error('文件或备份已变化，未覆盖。');
         originals.set(file,original);current.set(file,raw);
       }
-      const edits=await plan(dir,x.id,ctx.extensionPath,originals);
-      if(edits.some(({file})=>!current.has(file)))throw Error('文件不匹配');
-      const updated=edits.map(({file,next})=>({file,raw:current.get(file),next})).filter(c=>c.raw!==c.next);
-      if(!updated.length)return;
-      const nextEntries=entries.map((entry,i)=>({...entry,after:hash(edits[i].next)}));
-      const oldManifest=await fs.readFile(manifest,'utf8');
-      await apply([...updated,{file:manifest,raw:oldManifest,next:JSON.stringify(nextEntries)}]);
-      void vscode.window.showInformationMessage('已更新原消息按钮。下次重新打开窗口生效。');
-      return;
+      if(undo){
+        await apply([...originals].map(([file,next])=>({file,raw:current.get(file),next})));
+      }else{
+        const changes=await plan(dir,x.id,ctx.extensionPath,originals);
+        if(automatic)checkBuild(changes,x);
+        if(changes.length!==entries.length||changes.some((c,i)=>c.file!==path.resolve(dir,entries[i].name)))throw Error('升级需要不同文件，请先还原旧适配。');
+        const edits=changes.map(({file,next})=>({file,raw:current.get(file),next})).filter(c=>c.raw!==c.next);
+        if(!edits.length)return false;
+        const updated=entries.map((e,i)=>({...e,after:hash(changes[i].next)}));
+        await apply([...edits,{file:manifest,raw:old,next:JSON.stringify(updated)}]);
+      }
+    }else{
+      const changes=await plan(dir,x.id,ctx.extensionPath);
+      if(automatic)checkBuild(changes,x);
+      await fs.mkdir(backup,{recursive:true});
+      const entries=[];
+      for(const [i,{file,raw,next}] of changes.entries()){
+        const dest=path.join(backup,i+'.orig');
+        await fs.writeFile(dest,raw);
+        if(hash(await fs.readFile(dest))!==hash(raw))throw Error('备份校验失败。');
+        entries.push({name:path.relative(dir,file),before:hash(raw),after:hash(next)});
+      }
+      await fs.writeFile(manifest,JSON.stringify(entries));
+      await apply(changes);
     }
-    await run(false,{x});
+    await ctx.globalState?.update(opt(x),undo);
+    return true;
+  }finally{await fs.rmdir(lock).catch(()=>{});}
+}
+function registerAdapters(vscode,register,ctx){
+  const w=vscode.window;
+  const targets=()=> (vscode.extensions.all||[]).filter(x=>kind(x)&&x.extensionUri.scheme==='file');
+  async function notify(message){
+    if(await w.showInformationMessage(message+' 下次打开窗口生效。','重新加载')==='重新加载')
+      await vscode.commands.executeCommand('workbench.action.reloadWindow');
   }
-  return firstInstall().catch(e=>{void vscode.window.showErrorMessage('Kiro 自动适配失败 · '+e.message);});
+  async function manual(undo){
+    try{
+      const items=targets().map(x=>({label:labels[kind(x)],description:x.id+' · '+x.packageJSON.version,x}));
+      if(!items.length)throw Error('当前扩展宿主未找到聊天扩展。');
+      const item=await w.showQuickPick(items,{title:undo?'还原聊天扩展':'选择聊天扩展'});
+      if(!item)return;
+      const action=undo?'还原':'备份并启用';
+      if(await w.showWarningMessage(action+' · '+item.description,{modal:true,detail:item.x.extensionPath+'\n'+
+        (undo?'将还原此扩展并停止自动适配。':'将修改聊天脚本，可能触发完整性提示。可用「还原聊天扩展文件」撤销。')},action)!==action)return;
+      if(await adapt(item.x,ctx,undo,false))await notify('已完成。');
+      else void w.showInformationMessage('当前已是最新适配。');
+    }catch(e){void w.showErrorMessage('原消息适配失败 · '+e.message);}
+  }
+  register('enableInline',()=>manual(false));
+  register('undoInline',()=>manual(true));
+  const seen=new Set();
+  async function scan(){
+    if(!ctx.globalState||!ctx.globalStorageUri||vscode.workspace.isTrusted===false)return;
+    const settings=vscode.workspace.getConfiguration('kiroTranslate');
+    const changed=[],errors=[];
+    for(const x of targets()){
+      if(ctx.globalState.get(opt(x))||settings.inspect(setting(x))?.globalValue===false)continue;
+      const key='kiroTranslate.1.5.checked.'+hash(x.extensionPath+'@'+x.packageJSON.version);
+      if(seen.has(key)||ctx.globalState.get(key))continue;
+      seen.add(key);
+      try{
+        if(await adapt(x,ctx,false,true)){
+          changed.push(labels[kind(x)]);
+          await ctx.globalState.update(key,true);
+        }
+      }catch(e){errors.push(labels[kind(x)]+' · '+e.message);}
+    }
+    if(errors.length)void w.showErrorMessage(errors.join('；'));
+    if(changed.length)void notify('已备份并适配 '+changed.join('、')+'，可用「还原聊天扩展文件」分别撤销。');
+  }
+  if(vscode.extensions.onDidChange)ctx.subscriptions.push(vscode.extensions.onDidChange(scan));
+  if(vscode.workspace.onDidGrantWorkspaceTrust)ctx.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(scan));
+  return scan();
 }
 module.exports={registerAdapters,plan,apply};

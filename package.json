@@ -1,8 +1,8 @@
 {
   "name": "kiro-chat-translator",
-  "displayName": "Kiro Chat Translator · Kiro 自动启用版",
-  "description": "单一 M2M100 离线多语翻译。自动备份并适配已验证的 Kiro 聊天脚本。",
-  "version": "1.4.0",
+  "displayName": "Kiro Chat Translator · 离线多语翻译",
+  "description": "使用 M2M100 离线翻译。自动备份并适配已验证的 Kiro、Codex、Claude Code 聊天脚本。",
+  "version": "1.5.0",
   "publisher": "YuanhaoLiu",
   "private": true,
   "license": "MIT",
@@ -262,6 +262,18 @@
           "scope": "machine",
           "default": true,
           "description": "首次检测到已验证的 Kiro 版本时自动备份并适配。关闭不会还原文件，请使用「还原聊天扩展文件」。"
+        },
+        "kiroTranslate.autoEnableCodex": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "首次检测到已验证的 Codex 版本时自动备份并适配。关闭不会还原文件，请使用「还原聊天扩展文件」。"
+        },
+        "kiroTranslate.autoEnableClaude": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "首次检测到已验证的 Claude Code 版本时自动备份并适配。关闭不会还原文件，请使用「还原聊天扩展文件」。"
         }
       }
     }

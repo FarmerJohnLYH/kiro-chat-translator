@@ -46,34 +46,46 @@ function messageTranslationButton(api) {
     box.className='kt-inline-result';
     box.setAttribute("data-markdown-copy","exclude");
     box.setAttribute('aria-live','polite');
-    box.style.cssText='margin:6px 0 12px;padding:6px 10px;border-left:2px solid var(--vscode-textLink-foreground,#ad98ef);box-sizing:border-box;flex:none;min-height:40px;max-height:55vh;max-width:100%;overflow:auto;overflow-wrap:anywhere;white-space:normal;font-size:inherit;line-height:1.6;user-select:text';
-    // A virtualized turn may reserve only the original footer height.
-    // Keep normal replies inline, promoting the result only when clipped.
-    let popup;
-    function fit(){
-      if(!box.isConnected||box.hidden||popup?.open)return;
-      const rect=box.getBoundingClientRect();
-      let clipped=rect.height<30;
-      for(let parent=box.parentElement;parent&&parent!==document.body;parent=parent.parentElement){
-        const css=getComputedStyle(parent), bounds=parent.getBoundingClientRect();
-        if(['hidden','clip'].includes(css.overflowY)&&rect.bottom>bounds.bottom+2){clipped=true;break;}
+    box.style.cssText='margin:6px 0 12px;padding:6px 10px;border-left:2px solid var(--vscode-textLink-foreground,#ad98ef);box-sizing:border-box;flex:none;width:100%;min-width:0;max-width:100%;height:auto!important;max-height:none!important;overflow:visible!important;overflow-wrap:anywhere;white-space:normal;font-size:inherit;line-height:1.6;user-select:text';
+    // A fixed-height footer cannot grow. Move just the translation out of
+    // clipping containers, never resize the chat viewport or open a dialog.
+    let frame=0;
+    function place(){
+      frame=0;
+      if(!node.isConnected || !box.isConnected || box.hidden)return;
+      let anchor=bar;
+      for(let p=bar.parentElement;p&&p!==document.body;p=p.parentElement){
+        const css=getComputedStyle(p);
         if(['auto','scroll'].includes(css.overflowY))break;
+        const horizontal=css.display.includes('flex')&&css.flexDirection.startsWith('row');
+        if(horizontal&&anchor.parentElement===p)anchor=p;
+        if(['hidden','clip'].includes(css.overflowY)&&p.contains(box)&&
+           box.getBoundingClientRect().bottom>p.getBoundingClientRect().bottom+1)anchor=p;
       }
-      if(!clipped) {box.scrollIntoView({block:'nearest'});return;}
-      popup=document.createElement('dialog');
-      popup.style.cssText='width:min(92vw,740px);max-height:76vh;box-sizing:border-box;overflow:auto;color:var(--vscode-foreground,#ddd);background:var(--vscode-editor-background,#202024);border:1px solid var(--vscode-panel-border,#555);border-radius:8px;padding:12px';
-      const close=document.createElement('button');
-      close.textContent='关闭译文 ×';
-      close.style.cssText='cursor:pointer;background:transparent;border:0;color:inherit;float:right';
-      close.onclick=()=>popup.close();
-      const copy=box.cloneNode(true);
-      copy.removeAttribute('hidden');
-      copy.style.cssText='clear:both;overflow-wrap:anywhere;line-height:1.6;user-select:text;padding:8px 0';
-      popup.append(close,copy);
-      document.body.append(popup);
-      popup.onclose=()=>{popup.remove();box.hidden=true;};
-      box.hidden=true;
-      popup.showModal();
+      if(anchor!==bar && anchor.contains(box))anchor.after(box);
+    }
+    function fit(){
+      if(!frame)frame=requestAnimationFrame(place);
+    }
+    function removeResult(){
+      node.ktObserver?.disconnect();
+      node.ktSize?.disconnect();
+      if(frame)cancelAnimationFrame(frame);
+      frame=0;
+      box.remove();
+    }
+    function format(){
+      for(const el of box.querySelectorAll('pre,code,table,td,th,blockquote,p,ul,ol,li,.katex,.katex-display,math')){
+        el.style.setProperty('max-height','none','important');
+        el.style.setProperty('height','auto','important');
+        el.style.setProperty('overflow','visible','important');
+        el.style.maxWidth='100%';
+        el.style.boxSizing='border-box';
+        el.style.overflowWrap='anywhere';
+        if(el.matches('pre,code'))el.style.setProperty('white-space','pre-wrap','important');
+        if(el.matches('table')){el.style.width='100%';el.style.tableLayout='fixed';}
+        if(el.matches('td,th'))el.style.whiteSpace='normal';
+      }
     }
     prefs ??= request();
     prefs.then(({position,language})=>{
@@ -83,7 +95,7 @@ function messageTranslationButton(api) {
         // Keep the React-owned anchor in place. The control sits beside usage.
         bar.prepend(btn);
         const observer=new MutationObserver(()=>{
-          if(!node.isConnected){btn.remove();box.remove();observer.disconnect();}
+          if(!node.isConnected){btn.remove();removeResult();observer.disconnect();}
         });
         observer.observe(bar,{childList:true,subtree:true});
       } else {
@@ -94,8 +106,7 @@ function messageTranslationButton(api) {
     let saved,complete=false;
     node.ktRefresh=()=>{
       if(box.isConnected && saved!==node.ktRead?.()){
-        popup?.close();
-        box.remove();
+        removeResult();
         complete=false;
       }
     };
@@ -105,7 +116,7 @@ function messageTranslationButton(api) {
       const text=node.ktRead?.();
       if(complete && text===saved && box.isConnected) {
         box.hidden=!box.hidden;
-        if(!box.hidden)requestAnimationFrame(fit);
+        if(!box.hidden){bar.after(box);fit();}
         return;
       }
       complete=false;
@@ -116,17 +127,21 @@ function messageTranslationButton(api) {
       node.ktObserver?.disconnect();
       const observer=node.ktObserver=new MutationObserver(()=>{
         if(!node.isConnected || !box.isConnected) {
-          observer.disconnect();
-          popup?.close();box.remove();
+          removeResult();
         }
       });
       observer.observe(bar.parentElement,{childList:true,subtree:true});
+      // Watch for host removal when the sibling was moved outside the footer.
+      if(bar.parentElement.parentElement)observer.observe(bar.parentElement.parentElement,{childList:true});
+      node.ktSize?.disconnect();
+      node.ktSize=new ResizeObserver(fit);
+      node.ktSize.observe(box);
       btn.disabled=true;
       box.textContent='正在离线翻译…';
       try {
         if(typeof text!=='string'||!text.trim()) throw Error('这条回复还没有正文。');
         const result=await request(text);
-        if(!node.isConnected || text!==node.ktRead?.()) {box.remove();return;}
+        if(!node.isConnected || text!==node.ktRead?.()) {removeResult();return;}
         // The host escapes raw HTML and renders KaTeX. Drop links and active elements.
         const tmp=document.createElement('template');
         tmp.innerHTML=result.html;
@@ -143,9 +158,10 @@ function messageTranslationButton(api) {
           }
         }
         box.replaceChildren(tmp.content);
+        format();
         complete=true;
       } catch(e) {box.textContent=e.message;complete=false;}
-      finally {btn.disabled=false;requestAnimationFrame(fit);}
+      finally {btn.disabled=false;fit();}
     };
   };
 }
