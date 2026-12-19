@@ -4,9 +4,9 @@
 
 [Open VSX](https://open-vsx.org/extension/YuanhaoLiu/kiro-chat-translator) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=YuanhaoLiu.kiro-chat-translator) · [GitHub](https://github.com/FarmerJohnLYH/kiro-chat-translator)
 
-## 直接翻译原消息（1.3.0 本地适配版）
+## 直接翻译原消息（1.3.2 Kiro 自动启用版）
 
-1. 安装 VSIX。按 Ctrl+Shift+P，运行 **Kiro Translate: 启用原消息翻译按钮**。选中使用的聊天扩展，核对路径，确认备份并启用，重载窗口。
+1. 安装本地 VSIX 后，首次打开可信工作区时自动备份并适配经校验的 Kiro 1.7.61。重开窗口生效。其他聊天扩展按 Ctrl+Shift+P，运行 **Kiro Translate: 启用原消息翻译按钮**。选中使用的聊天扩展，核对路径，确认备份并启用，重载窗口。
 2. 在回复底部点击「文/A」。译文显示在这条回复下方，再点可收起。不读取剪贴板，不依赖历史记录。每个聊天扩展单独启用。
 3. 设置中搜索 `kiroTranslate.buttonPosition` 可切换左右，重开聊天生效。用 `kiroTranslate.targetLanguage` 选择目标语言。默认简体中文，其他目标需要多语模型。
 4. 内置模型支持英语直接译中。西班牙语、葡萄牙语和印地语按片段识别，经英语转译为中文。短句和混合语言可能误判。可用「选择翻译模型」切换多语服务。

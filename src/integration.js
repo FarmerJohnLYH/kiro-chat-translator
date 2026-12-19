@@ -99,18 +99,20 @@ async function apply(changes){
   }
 }
 function registerAdapters(vscode,register,ctx){
-  async function run(undo){
+  const optOut='kiroTranslate.kiroRestored';
+  async function run(undo,autoItem){
+
     const w=vscode.window;
     try {
       const items=vscode.extensions.all.filter(x=>apps[x.id.toLowerCase()] && x.extensionUri.scheme==='file')
         .map(x=>({label:x.packageJSON.displayName||x.id,description:x.id+' · '+x.packageJSON.version,x}));
       if(!items.length) throw Error('当前扩展宿主未找到可适配的聊天扩展，请确认安装位置。');
-      const item=await w.showQuickPick(items,{title:undo?'还原原消息按钮适配':'选择要添加翻译按钮的扩展'});
+      const item=autoItem || await w.showQuickPick(items,{title:undo?'还原原消息按钮适配':'选择要添加翻译按钮的扩展'});
       if(!item) return;
       const dir=await fs.realpath(item.x.extensionPath);
       const backup=path.join(ctx.globalStorageUri.fsPath,'restore',hash(dir));
       const action=undo?'还原':'备份并启用';
-      if(await w.showWarningMessage(action+' · '+item.description,{modal:true,detail:
+      if(!autoItem && await w.showWarningMessage(action+' · '+item.description,{modal:true,detail:
         dir+'\n'+(undo?'还原备份文件。':'将修改此扩展的聊天脚本，可能触发完整性提示。升级后可能需要重新适配。可用「还原聊天扩展文件」撤销。')},action)!==action) return;
       let changes;
       if(undo){
@@ -124,6 +126,12 @@ function registerAdapters(vscode,register,ctx){
         }));
       }else{
         changes=await plan(dir,item.x.id,ctx.extensionPath);
+        if(autoItem){
+          const expected=['e01b7374e339eb57e6bfa7b7a0a66e12a9905fed0d666ffbb43ebbb77540f654',
+            '057b3e8807434361ca54816248536a8787b8e4dbb4be96caafebacdbd7371bc8'];
+          if(changes.length!==expected.length || changes.some((c,i)=>hash(c.raw)!==expected[i]))
+            throw Error('该 Kiro 构建未通过自动适配校验，未修改。');
+        }
         await fs.mkdir(backup,{recursive:true});
         const entries=[];
         for(const [i,{file,raw,next}] of changes.entries()){
@@ -133,11 +141,33 @@ function registerAdapters(vscode,register,ctx){
         await fs.writeFile(path.join(backup,'manifest.json'),JSON.stringify(entries));
       }
       await apply(changes);
-      if(await w.showInformationMessage('完成。重新加载窗口后生效。','重新加载')==='重新加载')
+      if(apps[item.x.id.toLowerCase()]==='kiro')
+        await ctx.globalState?.update(optOut,undo);
+      const message=autoItem?'已备份并启用 Kiro 原消息翻译按钮。下次打开窗口生效，可运行「还原聊天扩展文件」撤销。':'完成。重新加载窗口后生效。';
+      if(await w.showInformationMessage(message,'重新加载')==='重新加载')
         await vscode.commands.executeCommand('workbench.action.reloadWindow');
     }catch(e){void w.showErrorMessage('原消息适配失败 · '+e.message);}
   }
   register('enableInline',()=>run(false));
   register('undoInline',()=>run(true));
+  async function firstInstall(){
+    if(!ctx.globalState || !ctx.globalStorageUri || !vscode.extensions.all ||
+       ctx.globalState.get(optOut) || vscode.workspace.isTrusted===false ||
+       vscode.workspace.getConfiguration('kiroTranslate').inspect('autoEnableKiro')?.globalValue===false)return;
+    const x=vscode.extensions.all.find(e=>apps[e.id.toLowerCase()]==='kiro' && e.extensionUri.scheme==='file');
+    if(!x)return;
+    const key='kiroTranslate.firstInstall.'+hash(x.extensionPath+'@'+x.packageJSON.version);
+    if(ctx.globalState.get(key))return;
+    const dir=await fs.realpath(x.extensionPath);
+    const lock=path.join(ctx.globalStorageUri.fsPath,'first-install',hash(dir+'@'+x.packageJSON.version));
+    await fs.mkdir(path.dirname(lock),{recursive:true});
+    try{await fs.mkdir(lock);}catch(e){if(e.code==='EEXIST')return;throw e;}
+    await ctx.globalState.update(key,true);
+    const host=path.join(dir,'dist','extension.js');
+    if(await fs.realpath(host)!==host)throw Error('扩展文件路径异常，未修改。');
+    if((await fs.readFile(host,'utf8')).includes(marker))return;
+    await run(false,{x});
+  }
+  return firstInstall().catch(e=>{void vscode.window.showErrorMessage('Kiro 自动适配失败 · '+e.message);});
 }
 module.exports={registerAdapters,plan,apply};
