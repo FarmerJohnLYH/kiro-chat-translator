@@ -53,6 +53,7 @@ async function fixture(home) {
     await fs.mkdir(directory, {recursive:true});
     await fs.writeFile(path.join(directory, 'test'), 'skip');
   }
+  await fs.writeFile(path.join(cwd, 'lib/ollama/cpu'), 'keep');
   const archive = path.join(home, info.name);
   if (windows) {
     execFileSync(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-acf', archive, info.executable, 'lib'], {cwd});
@@ -79,7 +80,7 @@ test('extracts a private CPU runtime atomically, reports progress, releases arch
   assert.equal(file, path.join(storage, 'ollama', info.directory, info.executable));
   assert.equal(await fs.readFile(file, 'utf8'), 'fixture');
   assert.deepEqual(await fs.readdir(path.join(storage, 'ollama')), [info.directory]);
-  assert.deepEqual(await fs.readdir(path.join(storage, 'ollama', info.directory, 'lib/ollama')), []);
+  assert.deepEqual(await fs.readdir(path.join(storage, 'ollama', info.directory, 'lib/ollama')), ['cpu']);
   if (!windows) assert.equal((await fs.stat(path.join(storage, 'ollama'))).mode & 0o077, 0);
   assert.deepEqual(events.map(e => [e.stage, e.received]), [
     ['runtime', 0], ['runtime', 1024], ['runtime', info.bytes], ['extract', 0], ['extract', info.bytes]

@@ -112,6 +112,21 @@ async function inspectModel(profile, signal, requirePinned=false) {
   }
 }
 
+// A loaded model already owns most of its memory. Avoid budgeting the GGUF
+// twice, but keep a minimum reserve for the extension and decoder.
+async function resident(profile,signal) {
+  const {model}=manifest(profile);
+  try {
+    const {status,data}=await request('GET','ps',signal,{timeout:1500});
+    return status===200 && !data.error && Array.isArray(data.models) &&
+      data.models.some(item=>item.name===model && isLocal(item,model) &&
+        Number.isFinite(item.size) && item.size>0 && Date.parse(item.expires_at)>Date.now()+5000);
+  } catch {
+    signal?.throwIfAborted();
+    return false;
+  }
+}
+
 async function missing(profile, signal, requirePinned=false) {
   const state = await inspectModel(profile,signal,requirePinned);
   if (state.service!=='running') throw failed();
@@ -205,4 +220,4 @@ async function installModel({profile, storage, download, signal, progress}) {
   await fs.rmdir(dir).catch(()=>{});
 }
 
-module.exports = {inspectModel, installModel, modelInfo};
+module.exports = {inspectModel, installModel, modelInfo, resident};

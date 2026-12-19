@@ -325,7 +325,7 @@
   },
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node --test --test-concurrency=1 test/connection.test.js test/markdown.test.js test/sessions.test.js test/host.test.js test/status.test.js test/offline-queue.test.js test/pretranslate.test.js test/local-llm.test.js test/memory.test.js test/verified-download.test.js test/setup-lock.test.js test/ollama-runtime.test.js test/ollama-install.test.js",
+    "test": "node --test --test-concurrency=1 test/connection.test.js test/markdown.test.js test/sessions.test.js test/host.test.js test/status.test.js test/offline-queue.test.js test/pretranslate.test.js test/local-llm.test.js test/memory.test.js test/verified-download.test.js test/setup-lock.test.js test/ollama-runtime.test.js test/ollama-install.test.js test/model-setup.test.js",
     "vscode:prepublish": "npm run build",
     "package": "vsce package --no-dependencies --allow-missing-repository"
   },

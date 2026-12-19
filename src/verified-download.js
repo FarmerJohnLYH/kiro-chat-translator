@@ -151,7 +151,8 @@ async function download({url, bytes, sha256, file, signal, onBytes}) {
   }
   try {
     await fs.mkdir(dir, {recursive:true, mode:0o700});
-    if (!(await fs.lstat(dir)).isDirectory()) throw unsafe();
+    const root = await fs.lstat(dir);
+    if (!root.isDirectory() || (process.getuid && (root.uid !== process.getuid() || (root.mode & 0o022)))) throw unsafe();
     const existing = await inspect(file);
     if (existing) {
       handle = await open(file, existing, false);
@@ -163,7 +164,7 @@ async function download({url, bytes, sha256, file, signal, onBytes}) {
     const partial = await inspect(part);
     handle = await open(part, partial, true);
     received = (await handle.stat()).size;
-    if (received <= bytes) report(true);
+    if (received < bytes) report(true);
     let failures = 0;
     while (received < bytes) {
       token.throwIfAborted();
@@ -197,7 +198,7 @@ async function download({url, bytes, sha256, file, signal, onBytes}) {
               at += bytesWritten;
               received += bytesWritten;
             }
-            report(false);
+            if (received < bytes) report(false);
           }
           if (received !== end) throw interrupted();
         });

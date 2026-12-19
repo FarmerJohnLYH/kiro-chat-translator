@@ -6,7 +6,7 @@ on:
         description: Hosted runners (both = Linux and Windows)
         type: choice
         default: both
-        options: [both, linux, windows, macos, all]
+        options: [both, linux, windows, macos, macos-arm, all]
       models:
         description: Qwen3 model sizes
         type: choice
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.platform == 'linux' && '["ubuntu-24.04"]' || inputs.platform == 'windows' && '["windows-2025"]' || inputs.platform == 'macos' && '["macos-15"]' || inputs.platform == 'all' && '["ubuntu-24.04","windows-2025","macos-15"]' || '["ubuntu-24.04","windows-2025"]') }}
+        os: ${{ fromJSON(inputs.platform == 'linux' && '["ubuntu-24.04"]' || inputs.platform == 'windows' && '["windows-2025"]' || inputs.platform == 'macos-arm' && '["macos-15"]' || inputs.platform == 'macos' && '["macos-15-intel"]' || inputs.platform == 'all' && '["ubuntu-24.04","windows-2025","macos-15-intel"]' || '["ubuntu-24.04","windows-2025"]') }}
         model: ${{ fromJSON(inputs.models == 'both' && '["4b","8b"]' || inputs.models == '8b' && '["8b"]' || '["4b"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50

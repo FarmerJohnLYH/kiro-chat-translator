@@ -4,7 +4,7 @@ const {createService} = require('./ollama-service');
 const defaults = {
   ...require('./ollama-install'), ...require('./ollama-runtime'),
   ...require('./verified-download'), ...require('./setup-lock'),
-  ...require('./local-llm.cjs'), fits:require('./memory').fits
+  ...require('./local-llm.cjs'), fits:require('./memory').fits, available:require('./memory').available
 };
 const labels = {
   fast:'快速英中',beam3:'英中多候选',m2m:'多语 M2M100',qwen4:'Qwen3 4B',qwen8:'Qwen3 8B'
@@ -38,8 +38,11 @@ function check(state) {
   if (state.service==='unavailable') throw Error('本地端口 11434 未返回正常的 Ollama 响应。请检查服务后重试。');
   if (state.model==='conflict') throw Error('已有同名模型，但无法确认它是本地 Qwen3。已保留原模型。');
 }
-function memoryCheck(api,profile) {
-  if (!api.fits(profile)) throw Error('可用内存不足。请腾出至少 '+(profile==='qwen4'?'3.5':'6')+' GiB 可用内存后重试。');
+async function memoryCheck(api,profile,signal,installed) {
+  if(api.fits(profile))return;
+  if(installed && api.available()>=1024 && api.fits('fast') && await api.resident(profile,signal))return;
+  throw Error('可用内存不足。当前约 '+(api.available()/1024).toFixed(1)+' GiB，'+
+    (profile==='qwen4'?'4B 需要至少 3.5 GiB。':'8B 需要至少 6 GiB，可改用 4B。')+'请释放内存后重试。');
 }
 
 function createSetup(vscode,ctx,desired,changed,overrides={}) {
@@ -50,7 +53,7 @@ function createSetup(vscode,ctx,desired,changed,overrides={}) {
     ? (/ssh/i.test(env.remoteName)?'SSH 远端':'远端工作区') : '本机';
   const root=ctx.globalStorageUri?.fsPath;
   const storage=root && path.join(root,'ollama-setup');
-  let selected, ready, job, status, disposed=false;
+  let selected, ready, job, status, draining, disposed=false;
   const current=task=>job===task && !disposed && workspace.isTrusted===true && desired()===task.profile;
   function indicate(text,detail) {
     if(!text){status?.hide();return;}
@@ -62,7 +65,7 @@ function createSetup(vscode,ctx,desired,changed,overrides={}) {
     status.show();
   }
   async function verify(profile,signal) {
-    memoryCheck(api,profile);
+    await memoryCheck(api,profile,signal,true);
     let text;
     try {
       text=await api.translateLocal({profile,signal,s:'Please restart the server.'});
@@ -82,6 +85,7 @@ function createSetup(vscode,ctx,desired,changed,overrides={}) {
     let state=await api.inspectModel(profile,signal);
     signal.throwIfAborted();
     check(state);
+    if(state.model!=='present')await memoryCheck(api,profile,signal,false);
     let binary;
     if(state.service==='stopped') {
       binary=await api.findRuntime(storage);
@@ -102,7 +106,7 @@ function createSetup(vscode,ctx,desired,changed,overrides={}) {
       const action=needsRuntime?'安装便携版 Ollama 并下载模型':
         state.service==='stopped'?'启动已有 Ollama 并仅下载缺少的模型':'通过已有 Ollama 安装模型';
       const volume=gb(runtimeBytes+bytes);
-      const message='在'+location+'为 '+name+' '+action+'？从 GitHub 最多下载 '+volume+
+      const message='在'+(location==='本机'?'本机':' '+location+' ')+'为 '+name+' '+action+'？首次从 GitHub 下载最多 '+volume+
         '，建议预留 '+(profile==='qwen4'?'9':'17')+' GB 磁盘空间。'+
         (state.service==='stopped'?'以后选用 Qwen 时可自动启动本地服务。':'')+'安装期间可继续用内置翻译。';
       indicate('$(cloud-download) 安装 '+name,'点击重新检测并安装');
@@ -117,9 +121,17 @@ function createSetup(vscode,ctx,desired,changed,overrides={}) {
       try {
         if(token.isCancellationRequested)controller.abort();
         signal.throwIfAborted();
-        const progress=reporter(sink,runtimeBytes,bytes);
+        let percent=0;
+        const progress=reporter({report(update){
+          if(!current(task) || signal.aborted)return;
+          percent+=update.increment;
+          task.message=update.message;
+          indicate('$(sync~spin) '+name+' '+Math.floor(percent)+'%',update.message+'，点击查看或取消');
+          sink.report(update);
+        }},runtimeBytes,bytes);
         const args={storage,profile,signal,progress,download:api.download};
         if(needsInstall)await lock(async()=>{
+          await memoryCheck(api,profile,signal,false);
           // A second window may have completed setup while the dialog was open.
           state=await api.inspectModel(profile,signal);
           check(state);
@@ -152,6 +164,7 @@ function createSetup(vscode,ctx,desired,changed,overrides={}) {
     const id=workspace.isTrusted===true ? desired() : 'fast';
     if(selected===id && (!force || job?.busy))return job?.promise;
     const previous=job;
+    if(previous?.busy)draining=previous.promise;
     previous?.controller.abort();
     ready=job=undefined;
     selected=id;
@@ -161,7 +174,7 @@ function createSetup(vscode,ctx,desired,changed,overrides={}) {
     indicate('$(sync~spin) 检测 '+labels[id],'正在检查 Ollama');
     task.promise=(async()=>{
       try {
-        if(previous?.busy)await previous.promise;
+        if(draining)await draining;
         if(current(task))await prepare(task);
       } catch(error) {
         if(!current(task) || task.controller.signal.aborted)return;
@@ -184,7 +197,7 @@ function createSetup(vscode,ctx,desired,changed,overrides={}) {
   async function choose() {
     const entries=Object.entries(labels).map(([id,label])=>({
       id,label,description:id===desired()?(thirdParty(id) && ready!==id?'待启用':'当前选择'):'',
-      detail:thirdParty(id)?'本地英译中 · '+gb(api.modelInfo(id).bytes)+' · '+location+' · 自动检测 Ollama':
+      detail:thirdParty(id)?'英译中 · 权重 '+gb(api.modelInfo(id).bytes)+' · 建议可用内存 ≥ '+(id==='qwen4'?'3.5':'6')+' GiB · 自动检测 Ollama':
         id==='fast'?'内置 · 默认，优先响应速度':id==='m2m'?'内置 · 所有翻译方向':'内置 · 英译中保留三条候选路径'
     }));
     const item=await win.showQuickPick(entries,{title:'选择翻译模型 · '+location,placeHolder:'选中第三方模型后会先检查安装情况'});
@@ -192,6 +205,13 @@ function createSetup(vscode,ctx,desired,changed,overrides={}) {
     if(item.id===desired())return thirdParty(item.id)?sync(true):undefined;
     await workspace.getConfiguration('kiroTranslate').update('translationProfile',item.id,vscode.ConfigurationTarget.Global);
     return sync();
+  }
+  async function retry() {
+    const task=job;
+    if(!task?.busy)return thirdParty(desired())?sync(true):choose();
+    const answer=await win.showInformationMessage(labels[task.profile]+'（'+location+'）'+
+      (task.message || '正在准备模型')+'。','继续','取消任务');
+    if(answer==='取消任务' && current(task) && task.busy)task.controller.abort();
   }
   function trusted(fn) {
     return ()=>{
@@ -201,7 +221,7 @@ function createSetup(vscode,ctx,desired,changed,overrides={}) {
   }
   return {
     sync,ready:id=>id===ready,
-    choose:trusted(choose),retry:trusted(()=>thirdParty(desired())?sync(true):choose()),
+    choose:trusted(choose),retry:trusted(retry),
     dispose(){if(disposed)return;disposed=true;job?.controller.abort();status?.dispose();service.dispose();}
   };
 }

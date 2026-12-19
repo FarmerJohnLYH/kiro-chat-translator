@@ -116,7 +116,8 @@ function next() {
     const free=memory.available();
     const heavy=active.profile!=='fast' && active.profile!=='beam3';
     if(active.target==='zh' && (active.light || (heavy&&!memory.fits(active.profile,free)&&
-        !(active.profile==='m2m'&&worker?.multi&&free>=384)))){
+        !(active.profile==='m2m'&&worker?.multi&&free>=384) &&
+        !(active.loadedUntil>Date.now() && free>=1024 && memory.fits('fast',free))))){
       active.light=true;
       active.onFallback?.('memory');
     }
@@ -135,6 +136,12 @@ function next() {
 async function translateOffline(texts, { root, encoder, target='zh',signal, onProgress, onDelta, onFallback, profile="m2m", background=false, onPromoteReady }) {
   if (signal?.aborted) throw cancelled();
   if (!texts.length) return [];
+  let loadedUntil=0;
+  if(target==='zh' && (profile==='qwen4' || profile==='qwen8') &&
+      !memory.fits(profile) && memory.available()>=1024) {
+    if(await require('./ollama-install').resident(profile,signal))loadedUntil=Date.now()+5000;
+    if(signal?.aborted)throw cancelled();
+  }
   // Never make a user wait behind unrelated speculative work. A subsequent
   // prefetch may replace the previous one but cannot evict a promoted click.
   if (background && ((active && !active.cancelled && !active.background) ||
@@ -142,7 +149,7 @@ async function translateOffline(texts, { root, encoder, target='zh',signal, onPr
   for (const job of [...waiting]) if (job.background) job.abort();
   if (active?.background) active.abort();
   return new Promise((resolve, reject) => {
-    const job = { id:++sequence, root, encoder, texts, target, profile, signal, onProgress, onDelta, onFallback, resolve, reject, background };
+    const job = { id:++sequence, loadedUntil, root, encoder, texts, target, profile, signal, onProgress, onDelta, onFallback, resolve, reject, background };
     job.abort = () => {
       if (job.cancelled) return;
       if (active !== job) {

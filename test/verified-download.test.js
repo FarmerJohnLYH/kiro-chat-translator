@@ -204,3 +204,30 @@ test('deadline closes a hung request even if no bytes have arrived', async t => 
   await assert.rejects(download(options), /超时/);
   assert.equal(calls[0].request.closed, true);
 });
+
+test('a disk-full failure keeps verified progress and is not retried as a network error', async t => {
+  const {file, part, options, calls} = setup(t, resume);
+  fs.writeFileSync(part, 'abc');
+  const open = fs.promises.open;
+  t.mock.method(fs.promises, 'open', async (...args) => {
+    const handle = await open(...args);
+    handle.write = async () => {throw Object.assign(Error('disk'), {code:'ENOSPC'});};
+    return handle;
+  });
+  await assert.rejects(download(options), /磁盘空间不足/);
+  assert.equal(calls.length, 1);
+  assert.equal(fs.readFileSync(part, 'utf8'), 'abc');
+  assert.equal(fs.existsSync(file), false);
+});
+
+test('cancel while waiting for a response body and before the first request', async t => {
+  const control = new AbortController();
+  const stream = new Readable({read() { setImmediate(() => control.abort()); }});
+  const {file, part, options, calls} = setup(t, {stream});
+  await assert.rejects(download({...options, signal:control.signal}), {name:'AbortError'});
+  assert.equal(stream.destroyed, true);
+  assert.equal(fs.statSync(part).size, 0);
+  await assert.rejects(download({...options, signal:control.signal}), {name:'AbortError'});
+  assert.equal(calls.length, 1);
+  assert.equal(fs.existsSync(file), false);
+});

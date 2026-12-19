@@ -59,11 +59,12 @@ async function withLock(storage, signal, task) {
   const owner = process.pid + '-' + randomUUID();
   const stage = lock + '-' + owner;
   await fs.mkdir(stage, {mode:0o700});
-  let held = false;
+  let staged = false, held = false;
   try {
     // Publish the PID and claim the lock in one atomic rename. A rename
     // cannot replace a competing nonempty lock on POSIX or Windows.
     await fs.mkdir(path.join(stage, owner), {mode:0o700});
+    staged = true;
     for (let i = 0; i < 4; i++) {
       signal?.throwIfAborted();
       try {
@@ -79,7 +80,7 @@ async function withLock(storage, signal, task) {
     signal?.throwIfAborted();
     return await task();
   } finally {
-    await release(held ? lock : stage, owner);
+    await release(held ? lock : stage, staged ? owner : undefined);
   }
 }
 

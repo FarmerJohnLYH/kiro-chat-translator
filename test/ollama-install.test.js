@@ -280,3 +280,21 @@ test('a stalled request is cancellable, malformed and redirected services are un
   await new Promise(resolve=>server.close(resolve));
   assert.equal((await inspectModel(options.profile)).service,'stopped');
 });
+
+test('only an unexpired, already loaded, matching local model can reduce the memory requirement',async t=>{
+  const {options,state,entries}=await setup(t);
+  const {resident}=require('../src/ollama-install');
+  const item={...entries[0],size:2600000000,expires_at:new Date(Date.now()+300000).toISOString()};
+  state.intercept=(req,res,send)=>{
+    if(req.url!=='/api/ps')return false;
+    send(200,{models:[item]});
+    return true;
+  };
+  assert.equal(await resident(options.profile),true);
+  assert.equal(await resident('qwen8'),false);
+  item.remote_host='external';
+  assert.equal(await resident(options.profile),false);
+  delete item.remote_host;
+  item.expires_at=new Date().toISOString();
+  assert.equal(await resident(options.profile),false);
+});
