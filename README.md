@@ -4,6 +4,8 @@
 
 [Open VSX](https://open-vsx.org/extension/YuanhaoLiu/kiro-chat-translator) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=YuanhaoLiu.kiro-chat-translator) · [GitHub](https://github.com/FarmerJohnLYH/kiro-chat-translator)
 
+> Open VSX 1.5.3 的安装方式见 [Open VSX 踩坑记录](#open-vsx-踩坑记录)。
+
 在 Kiro 右侧聊天标题栏点击 **文 / A** 图标，当前会话最近一条回复的中文译文会在原聊天下方展开。默认使用内置离线英译简中模型，无需登录或密钥。
 
 ## VS Code 聊天扩展
@@ -83,6 +85,47 @@ npm run build
 npm test
 npm run package
 ```
+
+## Open VSX 踩坑记录
+
+### 464 MiB 的离线翻译扩展怎样做到一次安装
+
+**Open VSX 1.5.3 只需安装 [Kiro Chat Translator](https://open-vsx.org/extension/YuanhaoLiu/kiro-chat-translator)。** 支持自动安装依赖的客户端会一并安装 [M2M100 418M Offline Encoder](https://open-vsx.org/extension/YuanhaoLiu/m2m100-418m-encoder)。扩展列表中出现两项是正常现象，请保留编码器。安装完成后，首次翻译也不需要访问 GitHub 或 Hugging Face。
+
+这节记录 Open VSX 1.5.3 的发布实践。仓库其余章节描述较早版本，模型和安装方式有所不同。
+
+### 为什么会超限
+
+2026-12-19 发布时，`ovsx` 查询到本扩展的单个 VSIX 上限为 256 MiB（268,435,456 字节）。包含 M2M100 418M 量化模型和各平台运行库的完整包为 486,638,985 字节，发布工具在上传前就拒绝了它。排查时应看压缩后的 VSIX 大小和当前扩展的额度。
+
+[Open VSX 支持为命名空间或扩展单独调整额度](https://github.com/EclipseFdn/open-vsx.org/issues/7864)。例如 Codex 申请过 1 GiB 额度，也按平台发布。实测 Codex 26.51215.41732 的 Windows x64 包约 452 MiB，Linux x64 包约 440 MiB。本项目的模型权重跨平台共用，仅编码器和解码器压缩后就约 399 MiB，按操作系统拆包仍会超限。
+
+1.5.2 一度把 Open VSX 主包缩到约 63 MiB，但首次使用需要下载或导入模型。在隔离网络和 SSH 环境里，这会导致扩展装好了却无法翻译。
+
+### 1.5.3 的解决办法
+
+| 商店组件 | VSIX 大小 | 内容 |
+| --- | ---: | --- |
+| `YuanhaoLiu.kiro-chat-translator` 1.5.3 | 240.7 MiB | 翻译界面、推理运行库、分词器、解码器独有的权重 |
+| `YuanhaoLiu.m2m100-418m-encoder` 1.0.0 | 223.5 MiB | 完整的量化 ONNX 编码器，包含与解码器共用的权重 |
+
+先发布编码器并确认可以匿名下载，再在主扩展的 `package.json` 中声明 [extensionDependencies](https://code.visualstudio.com/api/references/extension-manifest)，最后发布主扩展。
+
+```json
+{
+  "extensionDependencies": ["YuanhaoLiu.m2m100-418m-encoder"]
+}
+```
+
+推理时从编码器读取两者共用的 112 MiB 权重，在内存中还原完整解码器并核对 SHA-256。总下载量仍约 464 MiB，保留原模型精度。首次安装需要能访问 Open VSX。完全断网部署时须预先备齐两个 VSIX，先装编码器再装主扩展。Remote SSH 下请确认两个组件都在运行翻译扩展的同一宿主上。
+
+### 发布后如何验收
+
+1. 检查[主包元数据](https://open-vsx.org/api/YuanhaoLiu/kiro-chat-translator/1.5.3)中的 `dependencies`，并从商店匿名下载两个包，对照发布原件核验 SHA-256。
+2. 用空的用户目录和扩展目录，只安装主扩展。检查安装日志是否自动拉取编码器，随后验证本地真实翻译。
+3. 同时检查客户端实际装到的版本。此次发布后，公开 API 已返回 1.5.3，但部分客户端查询仍命中 1.5.2。响应标有 `max-age=600`，也观察到超过 600 秒的旧响应。发布命令成功不能证明所有客户端已更新。
+
+本次在隔离的 Linux Code Server 中，指定主 VSIX 后自动从 Open VSX 安装了编码器。两个包的下载校验均通过，使用已安装文件运行的 31 项回归测试全部通过。按商店 ID 在空目录中直接安装时，复测仍拿到 1.5.2。若遇到此情况，可从 [Open VSX 下载 1.5.3 主 VSIX](https://open-vsx.org/api/YuanhaoLiu/kiro-chat-translator/1.5.3/file/YuanhaoLiu.kiro-chat-translator-1.5.3.vsix)，在联网且支持依赖解析的客户端安装，编码器会自动拉取。
 
 ## 许可
 
