@@ -2,7 +2,7 @@
   "name": "kiro-chat-translator",
   "displayName": "Kiro Chat Translator · 离线多语翻译",
   "description": "英中优先，长回复自动预译，点击显示并流式续译，离线多语回退。经同意后自动备份并适配已验证的 Kiro、Codex、Claude Code 聊天脚本。",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "publisher": "YuanhaoLiu",
   "private": true,
   "license": "MIT",
@@ -118,6 +118,17 @@
         "command": "kiroTranslate.undoInline",
         "title": "还原聊天扩展文件",
         "category": "Kiro Translate"
+      },
+      {
+        "command": "kiroTranslate.model",
+        "category": "Kiro Translate",
+        "title": "选择翻译模型",
+        "icon": "$(server-environment)"
+      },
+      {
+        "command": "kiroTranslate.installModel",
+        "category": "Kiro Translate",
+        "title": "检测或安装第三方翻译模型"
       }
     ],
     "menus": {
@@ -151,6 +162,11 @@
           "command": "kiroTranslate.claude",
           "when": "view == claudeVSCodeSidebar || view == claudeVSCodeSidebarSecondary",
           "group": "navigation@1"
+        },
+        {
+          "command": "kiroTranslate.model",
+          "when": "view == kiroTranslate.reader || view == kiroAgent.chatView || view == kiroAgent.standaloneChatView || view == chatgpt.sidebarView || view == chatgpt.sidebarSecondaryView || view == claudeVSCodeSidebar || view == claudeVSCodeSidebarSecondary",
+          "group": "kiroTranslate@4"
         }
       ],
       "editor/title": [
@@ -299,8 +315,8 @@
             "快速英中（默认）· Bergamot 单路解码，其余方向自动使用 M2M100。",
             "英中多候选 · Bergamot 保留三条候选路径，耗时较高，部分句子更自然，其他方向使用 M2M100。",
             "多语模型 · 所有方向都使用 M2M100。英语长文通常更慢。",
-            "本地 Qwen3 4B（可选）· 需扩展宿主已有 Ollama 和 qwen3:4b，英文原文仅发往该宿主 127.0.0.1:11434。不可用时回退内置模型。",
-            "本地 Qwen3 8B（可选）· 需扩展宿主已有 Ollama 和 qwen3:8b，英文原文仅发往该宿主 127.0.0.1:11434。不可用时回退内置模型。"
+            "本地 Qwen3 4B · 英译中。自动检测 Ollama 和模型，缺少时提示一键安装。仅向扩展宿主 127.0.0.1:11434 发送英文；不可用时用内置翻译。",
+            "本地 Qwen3 8B · 英译中。自动检测 Ollama 和模型，缺少时提示一键安装。仅向扩展宿主 127.0.0.1:11434 发送英文；不可用时用内置翻译。"
           ],
           "description": "离线模型与解码方式。设置仅影响新翻译。"
         }
@@ -309,7 +325,7 @@
   },
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node --test --test-concurrency=1 test/connection.test.js test/markdown.test.js test/sessions.test.js test/host.test.js test/status.test.js test/offline-queue.test.js test/pretranslate.test.js test/local-llm.test.js test/memory.test.js",
+    "test": "node --test --test-concurrency=1 test/connection.test.js test/markdown.test.js test/sessions.test.js test/host.test.js test/status.test.js test/offline-queue.test.js test/pretranslate.test.js test/local-llm.test.js test/memory.test.js test/verified-download.test.js test/setup-lock.test.js test/ollama-runtime.test.js test/ollama-install.test.js",
     "vscode:prepublish": "npm run build",
     "package": "vsce package --no-dependencies --allow-missing-repository"
   },

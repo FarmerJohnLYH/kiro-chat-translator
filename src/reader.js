@@ -12,7 +12,7 @@ function htmlFor(resource, origin) {
     '<link rel="stylesheet" href="' + resource('reader.css') + '">',
     '<title>中文翻译</title></head><body>',
     '<header><div id="meta"><button id="pick" title="选择其他回复"><span id="title"></span><span aria-hidden="true">⌄</span></button>',
-    '<span id="engine">M2M100 · 离线</span></div>',
+    '<button id="engine" title="选择翻译模型">快速英中 ⌄</button></div>',
     '<div class="toolbar"><div class="tabs" role="group" aria-label="显示方式">',
     '<button data-mode="zh">译文</button><button data-mode="source">原文</button><button data-mode="both">对照</button></div>',
     '<button id="language" title="选择翻译目标语言">目标语言</button><button id="copy" title="以纯文本复制，保留公式的 TeX 源码">复制</button>',

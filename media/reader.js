@@ -12,6 +12,7 @@
   for (const id of ['latest', 'pick', 'clipboard', 'stop']) {
     el(id).onclick = () => send(id);
   }
+  el('engine').onclick = () => send('model');
   el('language').onclick = () => send('language');
   el('history').onclick = () => send('pick');
 
@@ -89,6 +90,7 @@
     if (value?.type !== 'view') return;
     const keepPosition=state.busy&&value.zh;
     state = value;
+    el('engine').textContent = (value.engine || '快速英中') + ' ⌄';
     el('language').textContent = (value.language || '简体中文') + ' ⌄';
     el('title').textContent = value.title || 'Kiro 回复';
     el('pick').title = value.title ? value.title + ' · 选择其他回复' : '选择其他回复';

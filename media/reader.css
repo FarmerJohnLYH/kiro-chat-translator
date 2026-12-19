@@ -63,7 +63,7 @@ th {background:var(--vscode-textCodeBlock-background,#8882)}
 @media (max-height:245px) {
   header {position:static;padding-top:2px;display:flex;align-items:center;justify-content:space-between;gap:6px}
   #meta {padding-bottom:0;min-width:0;flex:1}
-  #engine {display:none}
+  #engine {max-width:42%}
   .tabs {gap:4px}
   .tabs button {padding:2px 1px 3px}
   #stop,#copy {margin-bottom:0}

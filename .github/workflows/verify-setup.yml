@@ -1,0 +1,87 @@
+name: Verify one-click Ollama setup
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Hosted runners (both = Linux and Windows)
+        type: choice
+        default: both
+        options: [both, linux, windows, macos, all]
+      models:
+        description: Qwen3 model sizes
+        type: choice
+        default: 4b
+        options: [4b, 8b, both]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'FarmerJohnLYH/kiro-chat-translator'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform == 'linux' && '["ubuntu-24.04"]' || inputs.platform == 'windows' && '["windows-2025"]' || inputs.platform == 'macos' && '["macos-15"]' || inputs.platform == 'all' && '["ubuntu-24.04","windows-2025","macos-15"]' || '["ubuntu-24.04","windows-2025"]') }}
+        model: ${{ fromJSON(inputs.models == 'both' && '["4b","8b"]' || inputs.models == '8b' && '["8b"]' || '["4b"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    env:
+      KT_MODEL: ${{ matrix.model }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build the extension and its real English translation worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          npm ci --ignore-scripts
+          KT_UI_ONLY=1 node scripts/build.js
+          KT_KEEP_BIN=1 node scripts/single.cjs
+      - name: Clean setup and cold restart
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/qwen/test-setup.cjs clean
+          node scripts/qwen/test-setup.cjs cached
+      - name: Clean setup over OpenSSH and cold restart without external networking
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          keys=$(mktemp -d "$HOME/kt-ssh.XXXXXXXX")
+          stop_test_sshd() {
+            if [[ -f "$keys/pid" ]] && read -r pid < "$keys/pid" && [[ "$pid" =~ ^[1-9][0-9]+$ ]]; then
+              sudo -n kill -- "$pid" || true
+            fi
+            rm -rf -- "$keys"
+          }
+          trap stop_test_sshd EXIT
+          ssh-keygen -q -t ed25519 -N '' -f "$keys/host"
+          ssh-keygen -q -t ed25519 -N '' -f "$keys/client"
+          printf '[127.0.0.1]:52222 %s\n' "$(cat "$keys/host.pub")" > "$keys/known_hosts"
+          sudo -n mkdir -p /run/sshd
+          sudo -n /usr/sbin/sshd -f /dev/null -h "$keys/host" -p 52222 \
+            -o ListenAddress=127.0.0.1 -o PidFile="$keys/pid" -o AllowUsers="$(id -un)" \
+            -o UsePAM=yes -o AuthenticationMethods=publickey -o AuthorizedKeysFile="$keys/client.pub" \
+            -o DisableForwarding=yes -o PermitRootLogin=no
+          {
+            printf 'set -euo pipefail\ncd %q\nexport PATH=%q RUNNER_TEMP=%q KT_MODEL=%q\n' \
+              "$PWD" "$PATH" "$RUNNER_TEMP" "$KT_MODEL"
+            cat <<'REMOTE'
+          node scripts/qwen/test-setup.cjs clean
+          # The second Node process and its Ollama child only have a loopback interface.
+          sudo -n unshare --net bash -c '
+            set -eu
+            ip link set lo up
+            exec sudo -n -u "$SUDO_USER" -- "$@"
+          ' setup env PATH="$PATH" RUNNER_TEMP="$RUNNER_TEMP" KT_MODEL="$KT_MODEL" \
+            SSH_CONNECTION="$SSH_CONNECTION" node scripts/qwen/test-setup.cjs cached
+          REMOTE
+          } | ssh -F /dev/null -p 52222 -i "$keys/client" -o IdentitiesOnly=yes \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$keys/known_hosts" \
+            127.0.0.1 bash -s
+      - name: Remove temporary extension storage
+        if: always()
+        run: node scripts/qwen/test-setup.cjs cleanup

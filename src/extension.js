@@ -13,7 +13,7 @@ const { window: win, commands, workspace, env, Uri } = vscode;
 const clean = value => value.replace(/[\s\u0000-\u001f]+/g, ' ').trim();
 const fmt = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 
-function options() {
+function configuredOptions() {
   // Exclude workspace-folder/workspace overrides even on older forks.
   const settings = workspace.getConfiguration(base);
   function read(key) {
@@ -99,7 +99,14 @@ async function sourceFor(kind, arg, ctx, config, signal) {
   return choice?.item;
 }
 
+let activeSetup;
 function activate(ctx) {
+  let setup;
+  function options() {
+    const cfg=configuredOptions();
+    if(cfg.profile.startsWith('qwen') && !setup?.ready(cfg.profile))cfg.profile='fast';
+    return cfg;
+  }
   const subs = ctx.subscriptions;
   const run = (id, ...args) => commands.executeCommand(id, ...args);
   const register = (key, action) => subs.push(commands.registerCommand(base + '.' + key, action));
@@ -123,7 +130,7 @@ function activate(ctx) {
   }
   function refresh() {
     const cfg=options();
-    post({ type: 'view', engine: engineName(), position:cfg.position, language:languages[cfg.target][0], ...snapshot });
+    post({ type: 'view', position:cfg.position, language:languages[cfg.target][0], ...snapshot, engine:engineName() });
   }
   function update(value) { snapshot = value; refresh(); }
   function attach(target) {
@@ -133,6 +140,7 @@ function activate(ctx) {
     events.push(w.onDidReceiveMessage(async msg => {
       if (!msg || typeof msg.type !== 'string') return;
       if (msg.type === 'ready') return refresh();
+      if (msg.type === 'model') return run(base+'.model');
       if (msg.type === 'language') return run(base+'.language');
 
       if (msg.type === 'stop') return active?.abort();
@@ -223,6 +231,15 @@ function activate(ctx) {
     allow:cfg=>workspace.isTrusted===true && win.state?.focused!==false &&
       require('./memory').fits('fast') && require('./memory').available()>768
   });
+  setup=activeSetup=require('./model-setup').createSetup(vscode,ctx,()=>configuredOptions().profile,()=>{
+    pretranslator.clear();
+    refresh();
+  });
+  subs.push(setup);
+  register('model',setup.choose);
+  register('installModel',setup.retry);
+  if(workspace.onDidGrantWorkspaceTrust)subs.push(workspace.onDidGrantWorkspaceTrust(()=>{void setup.sync();refresh();}));
+  void setup.sync(false,true);
   async function inline(text,emit,signal=new AbortController().signal,background=false){
     const cfg=options();
     if(background)return pretranslator.prefetch(text,cfg,signal);
@@ -304,6 +321,7 @@ function activate(ctx) {
   register('settings', () => run('workbench.action.openSettings', '@ext:YuanhaoLiu.kiro-chat-translator'));
   subs.push(workspace.onDidChangeConfiguration(e => {
     if (!e.affectsConfiguration(base)) return;
+    void setup.sync();
 
     active?.abort();
     pretranslator.clear();
@@ -313,5 +331,10 @@ function activate(ctx) {
   return {streamInline:inline,prefetchInline:(text,signal)=>inline(text,undefined,signal,true)};
 }
 
-module.exports = { activate, deactivate: disposeOffline };
+function deactivate(){
+  activeSetup?.dispose();
+  activeSetup=undefined;
+  disposeOffline();
+}
+module.exports = { activate, deactivate };
 
