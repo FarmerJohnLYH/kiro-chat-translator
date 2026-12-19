@@ -12,15 +12,15 @@ exports.run=async()=>{
  const cfg=vscode.workspace.getConfiguration('kiroTranslate');
  const bridge=require('./bridge.cjs');
  const button=fs.readFileSync(ext.extensionPath+'/inline/button.js','utf8');
- for(const side of ['right','left']){
+ for(const app of ['kiro','claude','codex'])for(const side of ['right','left']){
   await cfg.update('buttonPosition',side,vscode.ConfigurationTarget.Global);
-  const panel=vscode.window.createWebviewPanel('inlineTest','Inline '+side,vscode.ViewColumn.One,{enableScripts:true,localResourceRoots:[vscode.Uri.file('/tmp/addons/kiro/packages/kiro-ui-agent-chat/dist')]});
+  const panel=vscode.window.createWebviewPanel('inlineTest','Inline '+side,vscode.ViewColumn.One,{enableScripts:true,localResourceRoots:[vscode.Uri.file('/tmp/addons')]});
   const view=panel.webview;
   bridge(view,vscode);
   view.onDidReceiveMessage(ev=>{if(ev.testError)log('error '+ev.testError)});
-  view.html=require('./kiro.cjs')(vscode,view,text,side);
-  log('panel '+side);
-  while(!fs.existsSync('/tmp/ok-'+side))await new Promise(r=>setTimeout(r,150));
+  view.html=app==='kiro'?require('./kiro.cjs')(vscode,view,text,side):require('./rows.cjs')(vscode,view,text,side,app,button);
+  log('panel '+app+' '+side);
+  while(!fs.existsSync('/tmp/ok-'+app+side))await new Promise(r=>setTimeout(r,150));
   panel.dispose();
  }
  for(const id of ['kiro.kiro-for-vscode','anthropic.claude-code','openai.chatgpt']){
