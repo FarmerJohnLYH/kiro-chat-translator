@@ -2,7 +2,7 @@
   "name": "kiro-chat-translator",
   "displayName": "Kiro Chat Translator · 中文翻译",
   "description": "在 Kiro、Codex 和 Claude Code 的聊天中翻译回复，保留 Markdown、代码和公式。内置离线译中，支持在线模型、本地大模型、质量排序和 SSH 工作区。",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "publisher": "YuanhaoLiu",
   "private": true,
   "license": "MIT",
