@@ -22,7 +22,7 @@ try:
    page.expose_function('sendTest',send)
    page.evaluate("""([app,i])=>{
     if(!crypto.randomUUID)crypto.randomUUID=()=>Math.random().toString(36).slice(2);
-    window.text=['Please restart the application and check whether the problem has been resolved.','The server cannot start because another process is already using the port.','The function returns the number of frames processed during the last second.'][i]+' $x^2$ `return 42`';
+    window.text=['Please restart the application and check whether the problem has been resolved.','The server cannot start because another process is already using the port.','The function returns the number of frames processed during the last second.'][i]+[' The remaining code is unchanged.',' Please choose a different port and try again.',' The total is reset before each run.'][i]+' $x^2$ `return 42`';
     messageTranslationButton({postMessage:window.sendTest})(document.querySelector('#anchor'),()=>window.text,app);
    }""",[app,index])
    page.wait_for_timeout(60)
@@ -44,7 +44,7 @@ try:
    assert page.locator('code').text_content()=='return 42'
    print(app,parts[0],parts[-1],len(parts),flush=True)
    if index==2:
-    page.evaluate('window.text="Please explain why the audio recording is not working on this computer."')
+    page.evaluate('window.text="Please explain why the audio recording is not working on this computer. "+Array.from({length:10},(_,i)=>"Next, check the recording from device number "+i+". ").join("")')
     btn.click()
     page.wait_for_timeout(50)
     assert deliver(page)['type']=='kiroTranslate.delta'

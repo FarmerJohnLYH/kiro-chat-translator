@@ -22,6 +22,9 @@ function options() {
   }
   return {
     target: Object.hasOwn(languages,read('targetLanguage')) ? read('targetLanguage') : 'zh',
+    profile:['m2m','beam3','qwen4','qwen8'].includes(read('translationProfile')) && workspace.isTrusted!==false
+      ?read('translationProfile'):'fast',
+    pretranslate:read('pretranslate')!==false,
     position: read('buttonPosition')==='left'?'left':'right',
     sessionsRoot: read('sessionsRoot').trim() || undefined
   };
@@ -104,7 +107,12 @@ function activate(ctx) {
   let side, panel, active;
   let snapshot = { notice: '翻译当前会话的最新回复，或选择一条历史回复。' };
   let last, currentReply, agent;
-  const engineName = () => 'M2M100 · 离线';
+  const engineName = () => {
+    const {profile,target}=options();
+    if(target!=='zh'||profile==='m2m')return 'M2M100 · 离线';
+    if(profile.startsWith('qwen'))return '本地 Qwen3 '+profile.slice(4)+'B / 多语';
+    return (profile==='beam3'?'英中多候选':'快速英中')+' / 多语 · 离线';
+  };
   const hasKiro = /kiro/i.test(env.appName) || !!vscode.extensions.getExtension('kiro.kiroAgent') || !!vscode.extensions.getExtension('kiro.kiro-for-vscode');
 
 
@@ -176,12 +184,15 @@ function activate(ctx) {
   // Start only on an active chat host. Avoid allocating memory for idle editor windows.
   const chatIds=['kiro.kiro-for-vscode','kiro.kiroagent','openai.chatgpt','anthropic.claude-code'];
   function canWarm(){
-    return win.state?.focused && require('node:os').freemem()>2*1024**3 &&
+    if(workspace.isTrusted===false)return false;
+    const {profile,target}=options();
+    return win.state?.focused && require('node:os').freemem()>(target==='zh' && profile!=='m2m'?768:2048)*1024**2 &&
       chatIds.some(id=>vscode.extensions.getExtension(id)?.isActive);
   }
   function startWhenActive(){
     if(!canWarm())return false;
-    warmOffline(localModel());
+    const cfg=options();
+    warmOffline({...localModel(),profile:cfg.target==='zh'?cfg.profile:'m2m'});
     return true;
   }
   if(!startWhenActive()){
@@ -191,6 +202,7 @@ function activate(ctx) {
   }
   if(win.onDidChangeWindowState)subs.push(win.onDidChangeWindowState(e=>{
     if(e.focused)startWhenActive();
+    else pretranslator.clear();
   }));
   async function renderTranslation(doc,cfg,signal,onProgress,emit){
     let first=true;
@@ -199,21 +211,30 @@ function activate(ctx) {
       if(first){delta.html=doc.skeleton(delta.initial);delete delta.initial;first=false;}
       emit(delta);
     }:undefined;
-    const values=await translateOffline(doc.texts,{...localModel(),target:cfg.target,signal,onProgress,onDelta});
+    const values=await translateOffline(doc.texts,{...localModel(),target:cfg.target,profile:cfg.profile,signal,onProgress,onDelta,
+      onFallback:()=>{cfg.fallback=true;}});
     return doc.render(values);
   }
 
-  async function inline(text,emit,signal=new AbortController().signal){
+  const pretranslator=require('./pretranslate').createPretranslator({
+    prepare:(text,target)=>require('./markdown').prepare(text,target),
+    translate:translateOffline,model:localModel,label:cfg=>languages[cfg.target][0],
+    allow:cfg=>workspace.isTrusted===true && win.state?.focused!==false &&
+      require('node:os').freemem()>(cfg.profile==='m2m'?2048:512)*1024**2
+  });
+  async function inline(text,emit,signal=new AbortController().signal,background=false){
     const cfg=options();
-    if (text===undefined) return {position:cfg.position, language:languages[cfg.target][0]};
+    if(background)return pretranslator.prefetch(text,cfg,signal);
+    if (text===undefined) return {position:cfg.position, language:languages[cfg.target][0],
+      pretranslate:cfg.pretranslate && cfg.target==='zh' && workspace.isTrusted===true,relay:true};
     if (typeof text!=='string' || !text.trim() || text.length>maxLength) throw Error('消息为空或超过 256 Ki 字符。');
-
-    const doc=require('./markdown').prepare(text,cfg.target);
-    if(!doc.texts.length) return {html:doc.render(),language:languages[cfg.target][0]};
-    const html=await renderTranslation(doc,cfg,signal,undefined,emit);
-    return {html,language:languages[cfg.target][0]};
+    return pretranslator.read(text,cfg,emit,signal);
   }
+  const relay=require('./relay').createRelay(inline);
+  subs.push(relay,{dispose:pretranslator.clear});
   register('inline',text=>inline(text));
+  register('openInline',(text,bg)=>relay.open(text,bg===true));
+  register('pollInline',relay.poll);
   require('./integration').registerAdapters(vscode,register,ctx);
   async function translate(kind, arg) {
     active?.abort();
@@ -224,7 +245,7 @@ function activate(ctx) {
 
     try {
       const cfg = options();
-      if (kind === 'check') cfg.target='zh';
+      if (kind === 'check') {cfg.target='zh';cfg.profile='fast';}
       const reply = kind === 'again' ? arg : await sourceFor(kind, arg, ctx, cfg, signal);
       signal.throwIfAborted();
       if (!reply) return update(snapshot);
@@ -234,7 +255,7 @@ function activate(ctx) {
       const title = clean(reply.title).slice(0, 100) + (reply.timestamp ? ' · ' + fmt.format(reply.timestamp) : '');
       if (kind !== 'again') agent = ['codex','claude'].includes(kind) ? kind : undefined;
       currentReply = kind === 'check' ? undefined : reply;
-      displayed = { title, source: doc.render(), engine: engineName() };
+      displayed = { title, source: doc.render(), engine: kind==='check'?'快速英中 / 多语 · 离线':engineName() };
       if (displayed.source.length > 8 * 1024 * 1024) throw Error('回复排版过大，请分段复制后翻译。');
       await reveal();
       signal.throwIfAborted();
@@ -253,6 +274,7 @@ function activate(ctx) {
         }
         displayed.notice = '模型、代码和 3 个公式自检通过。未读取聊天或请求外部服务。';
       }
+      if(cfg.fallback)displayed.notice='本地大模型不可用，已改用内置模型。';
       update(last = { ...displayed, zh });
     } catch (error) {
       if (active !== job) return;
@@ -282,10 +304,11 @@ function activate(ctx) {
     if (!e.affectsConfiguration(base)) return;
 
     active?.abort();
+    pretranslator.clear();
     refresh();
   }));
   subs.push({ dispose() { active?.abort(); panel?.dispose(); disposeOffline(); } });
-  return {streamInline:inline};
+  return {streamInline:inline,prefetchInline:(text,signal)=>inline(text,undefined,signal,true)};
 }
 
 module.exports = { activate, deactivate: disposeOffline };

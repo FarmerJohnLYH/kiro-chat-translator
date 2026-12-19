@@ -120,7 +120,7 @@ test('offline self-test bypasses configured services, clipboard and project hist
   await fake.window.resolve();
   await call('check');
   const result=events.at(-1);
-  assert.equal(result.engine,'M2M100 · 离线');
+  assert.equal(result.engine,'快速英中 / 多语 · 离线');
   assert.match(result.title,/远端工作区/);
   assert.match(result.notice,/自检通过/);
   assert.match(result.zh,/信噪比/);
@@ -153,7 +153,7 @@ for (const kind of ['codex','claude']) test(kind+' project isolation and offline
   assert.doesNotMatch(v.source,/Hidden|Wrong project/);
 });
 
-test('single offline model translates mixed scripts, keeps Chinese, TeX and code; ignores old provider',async t=>{
+test('offline routing translates mixed scripts, keeps Chinese, TeX and code; ignores old provider',async t=>{
  const {options,call}=await harness(t);
  options.provider='compatible';
  options.endpoint='https://invalid.example';

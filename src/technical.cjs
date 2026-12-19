@@ -1,6 +1,28 @@
 'use strict';
 const simplify=require('opencc-js/t2cn').Converter({from:'tw',to:'cn'});
 const fixes=[
+ [/\brace conditions?\b/i,/种族条件/g,'竞态条件'],
+ [/\bchecksum\b/i,/支票摘要/g,'校验和'],
+ [/\bmono audio\b/i,/单音频/g,'单声道音频'],
+ [/\b(?:left|right) channel\b/i,/([左右])侧(?:频道|通道)/g,'$1声道'],
+ [/\b(?:channel|audio)\b.*\bclip(?:s|ped|ping)?\b/i,/被剪断/g,'发生削波'],
+ [/\b(?:sample|samples)\b.*\b(?:khz|hz|ms|per frame)\b/i,/(\d+)\s*个(?:样本|采样器|采样(?!点))/g,'$1 个采样点'],
+ [/\bhop size\b/i,/跳向大小|跳跃尺寸/g,'帧移'],
+ [/\bnoise floor\b/i,/降噪层/g,'底噪'],
+ [/\bafter enabling\b/i,/在实现(?=回声|噪声|增益)/g,'在启用'],
+ [/\btime[sd]? out\b/i,/时间过时|时间过(?=，|,)/g,'超时'],
+ [/\btime complexity\b/i,/时间复杂(?!度|性)/g,'时间复杂度'],
+ [/\baudio dropouts?\b/i,/音频(?:音频)?流失/g,'音频中断'],
+ [/\bbuffer size\b/i,/缓冲尺寸/g,'缓冲区大小'],
+ [/\b(?:reproduce|software|application)\b.*\bcrash\b/i,/撞击/g,'崩溃'],
+ [/\buncommitted changes\b/i,/未承诺的变更/g,'未提交的更改'],
+ [/\bworker\b/i,/工作人员/g,'工作进程'],
+ [/\b(?:test suite|tests?)\b.*\bfailures?\b/i,/故障/g,'失败'],
+ [/\b(?:audio|recording)\b.*\bsilence\b/i,/沉默/g,'静音'],
+ [/\bfilter\b.*\b(?:khz|hz)\b/i,/滤光片/g,'滤波器'],
+ [/\bsave your work\b/i,/保存您的作品/g,'保存当前工作'],
+ [/\bclos(?:e|ing) the editor\b/i,/关闭编辑(?!器)/g,'关闭编辑器'],
+ [/\bclients?\b/i,/老客户(?!端)/g,'旧版客户端'],
  [/\bgain control/i,/自动获取控制|自动收益控制/g,'自动增益控制'],
  [/\bnoise floor/i,/噪[声音]表格/g,'底噪'],
  [/\b(?:input|output) gain/i,/([输][入出])收益/g,'$1增益'],
@@ -82,6 +104,10 @@ const fixes=[
 ];
 function technical(s,source){
  s=simplify(s);
+ if(/\bruns? passed on\b/i.test(source))
+   s=s.replace(/运行都通过了(Linux|Windows|macOS)/g,'运行都在$1上通过').replace(/运行都在\s*(Linux|Windows|macOS)\s*上运行/g,'运行都在$1上通过');
+ if(/\bcompare the arguments passed to the child process/i.test(source))
+   s=s.replace(/将参数比作子进程/g,'比较传递给子进程的参数');
  if(/\bmemory\b/i.test(source))s=s.replace(/记忆(?:体|力)?/g,'内存');
  if(/\bafter enabling\b/i.test(source)){
    s=s.replace(/^([^，。]+?)(增加|减少|降低|升高|下降)(了?\s*[\d.]+\s*[a-zA-Z]+)后允许([^，。]+)(。?)$/,'启用$4后，$1$2$3$5');

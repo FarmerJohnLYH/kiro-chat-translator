@@ -3,9 +3,10 @@ const fs=require('node:fs'),vm=require('node:vm'),Module=require('node:module'),
 const root=process.env.KT_EXTENSION_ROOT||process.cwd();
 const commands={registerCommand(id,fn){this[id]=fn;},executeCommand(id,...args){return this[id](...args);}};
 const editor={commands,extensions:{all:[],getExtension(id){
-  if(id==='YuanhaoLiu.kiro-chat-translator')return {activate:async()=>api};
+  if(id==='openai.chatgpt'&&process.env.KT_WARM)return {isActive:true};
+  if(id==='YuanhaoLiu.kiro-chat-translator'&&!process.env.KT_RELAY)return {activate:async()=>api};
   if(id==='YuanhaoLiu.m2m100-418m-encoder'&&process.env.KT_ENCODER_ROOT)return {extensionPath:process.env.KT_ENCODER_ROOT};
-}},workspace:{isTrusted:true,getConfiguration:()=>({inspect:()=>({}),get:(k,d)=>d}),onDidChangeConfiguration(){}},env:{appName:'Code'},window:{registerWebviewViewProvider(){}},Uri:{joinPath:path.join}};
+}},workspace:{isTrusted:true,getConfiguration:()=>({inspect:k=>k==='translationProfile'?{globalValue:process.env.PROFILE}:{},get:(k,d)=>d}),onDidChangeConfiguration(){}},env:{appName:'Code'},window:{state:{focused:true},registerWebviewViewProvider(){}},Uri:{joinPath:path.join}};
 const load=Module._load;
 Module._load=function(id,...args){return id==='vscode'?editor:load.call(this,id,...args);};
 const ext=require(path.join(root,'dist/extension.js'));

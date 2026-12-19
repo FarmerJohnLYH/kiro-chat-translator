@@ -2,9 +2,12 @@
 const parentPort={postMessage:m=>process.send(m),on:(name,fn)=>process.on(name,fn)};
 process.on('disconnect',()=>process.exit(0));
 const path=require('node:path');
-const {env,pipeline}=require('@huggingface/transformers');
+
 const {technical,clause,split:segments,simplify}=require('./technical.cjs');
 const {franc}=require('franc-min');
+// Don't link the native multilingual engine on English-only sessions.
+function loadMultilingual(){
+const {env,pipeline}=require('@huggingface/transformers');
 env.allowRemoteModels=false;
 env.useFSCache=false;
 env.localModelPath=__dirname+path.sep;
@@ -37,17 +40,23 @@ env.customCache={put:async()=>{},match:async key=>{
    return buffer.buffer;
  }};
 }};
+return pipeline;
+}
 const iso={eng:'en',spa:'es',fra:'fr',por:'pt',ita:'it',deu:'de',nld:'nl',pol:'pl',dan:'da',swe:'sv',fin:'fi',tur:'tr',ind:'id',vie:'vi',ron:'ro',hun:'hu',ces:'cs',cat:'ca',afr:'af',swa:'sw',slk:'sk',slv:'sl',hrv:'hr',nor:'no',tgl:'tl',uzn:'uz',som:'so',lit:'lt',lav:'lv',est:'et'};
 const scripts=[['ja',/[ぁ-ヿ]/],['ko',/[가-힣]/],['zh',/\p{Script=Han}/u],['hi',/\p{Script=Devanagari}/u],['uk',/[іїєґ]/i],['ru',/\p{Script=Cyrillic}/u],['fa',/[پچژگ]/],['ar',/\p{Script=Arabic}/u],['th',/\p{Script=Thai}/u],['el',/\p{Script=Greek}/u],['he',/\p{Script=Hebrew}/u],['bn',/\p{Script=Bengali}/u],['ta',/\p{Script=Tamil}/u],['te',/\p{Script=Telugu}/u],['ml',/\p{Script=Malayalam}/u],['ka',/\p{Script=Georgian}/u],['hy',/\p{Script=Armenian}/u],['gu',/\p{Script=Gujarati}/u],['pa',/\p{Script=Gurmukhi}/u],['km',/\p{Script=Khmer}/u],['my',/\p{Script=Myanmar}/u]];
-function source(s){
+function source(s,englishContext){
   for(const [id,re] of scripts)if(re.test(s))return id;
   if(!/\p{Script=Latin}/u.test(s))return;
-  if(/\b(hello|the|this|you|with|from|your|which|that|how|please|enabling|disabling|should|without|must|before|after|until|retry|never|each|would|contains|samples|requires|returns|fails|failed|cannot|does|doesn)\b/i.test(s))return 'en';
+  if(/\b(hello|the|this|you|with|from|your|which|that|how|please|enabling|disabling|should|without|must|before|after|until|retry|never|each|would|contains|samples|requires|returns|fails|failed|cannot|does|doesn|and|when|then|there|was|are|will|have|while|where|they|those|because|would|into|using|between|about|could|avoid|choose|their|still|them|only|both)\b/i.test(s))return 'en';
   if(/[¿¡ñ]|\b(hola|gracias|buenos)\b/i.test(s))return 'es';
   if(/[ãõ]|português|obrigad[oa]|olá/iu.test(s))return 'pt';
   if(/\b(bonjour|merci|salut)\b/i.test(s))return 'fr';
   if(/\b(hallo|danke|guten)\b/i.test(s))return 'de';
   if(/\b(ciao|grazie)\b/i.test(s))return 'it';
+  // Short English headings or isolated Markdown leaves are unreliable
+  // language samples. Use context only for ambiguous ASCII fragments.
+  if(englishContext && s.length<=90 && !/[^\x00-\x7f]/.test(s) &&
+     !/\b(le|les|des|est|une|que|el|los|la|por|para|und|ist|der|die|das|den|ein|una|il|del|con|non|het|van)\b/i.test(s))return 'en';
   return iso[franc(s,{only:Object.keys(iso),minLength:14})]||'en';
 }
 const terms=new Map(Object.entries({'microphone':'麦克风','sampling rate':'采样率','sample rate':'采样率','time complexity':'时间复杂度','signal-to-noise ratio':'信噪比','frequency response':'频率响应','hello':'你好','hello!':'你好！','hello! how can i help you?':'你好！有什么可以帮你的吗？','hello, world!':'你好，世界！','hola':'你好','hola, ¿cómo estás?':'你好，你好吗？'}));
@@ -65,46 +74,75 @@ let model,loading;
 async function ready(){
  if(model)return;
  try{
-   loading ||= pipeline('translation','m2m',{dtype:'q8',device:'cpu',local_files_only:true,session_options:{enableCpuMemArena:false,enableMemPattern:false,graphOptimizationLevel:'all',intraOpNumThreads:Math.min(4,require("node:os").availableParallelism()),interOpNumThreads:1}});
+   loading ||= loadMultilingual()('translation','m2m',{dtype:'q8',device:'cpu',local_files_only:true,session_options:{enableCpuMemArena:false,enableMemPattern:false,graphOptimizationLevel:'all',intraOpNumThreads:Math.min(4,require("node:os").availableParallelism()),interOpNumThreads:1}});
    model=await loading;
  }finally{loading=undefined;}
 }
+// Only load the multilingual session when the selected direction needs it.
+// One Bergamot decoder at a time; switching modes drops the old WASM instance.
+let english;
+function englishModel(profile){
+ if(english?.profile!==profile){
+  const load=require('./bergamot.cjs').loadBergamot;
+  const promise=load(path.join(__dirname,'enzh'),profile==='beam3'?3:1);
+  english={profile,promise};
+ }
+ return english.promise;
+}
 const cache=new Map();
-async function run(texts,target,stream){
+async function run(texts,target,stream,stop,profile){
  const output=[],work=new Map();
+ let local=profile==='qwen4'||profile==='qwen8';
+ let cachedPrefix=false;
+ const englishContext=target==='zh' && texts.some(t=>/\b(the|this|you|your|with|that|please|should|when|would|which)\b/i.test(t));
  texts.forEach((input,i)=>{
    const split=target==='zh'&&!/[ぁ-ヿ]/.test(input)?/(\p{Script=Han}+|[，。！？：；\n]+|[|•])/u:/([\n|•]+)/;
    const parts=output[i]=[];
    for(const chunk of input.split(split)){
     for(const part of segments(chunk,target)){
-     const k=parts.push(part)-1,s=part.trim(),lang=source(s);
+     const k=parts.push(part)-1,s=part.trim(),lang=source(s,englishContext);
      if(!lang||lang===target||/^[A-Z0-9_.+-]{1,10}$/.test(s))continue;
-     const key=target+'\0'+lang+'\0'+s;
+     const fast=profile!=='m2m'&&target==='zh'&&lang==='en';
+     const key=(fast?profile:'m2m')+'\0'+target+'\0'+lang+'\0'+s;
      const put=t=>{parts[k]=part.replace(s,()=>t);};
      const known=cache.get(key)||(target==='zh'&&lang==='en'&&(clause(s)||(texts.length>1&&fragments.get(s.toLowerCase()))))||(target==='zh'&&terms.get(s.toLowerCase()));
-     if(known){put(known);continue;}
-     if(!work.has(key))work.set(key,{key,s,lang,assign:[]});
-     if(stream)parts[k]='';
+     if(known){put(known);if(!work.size)cachedPrefix=true;continue;}
+     if(!work.has(key))work.set(key,{key,s,lang,fast,assign:[]});
+     if(stream)parts[k]=null;
      work.get(key).assign.push({put,i,part,k});
     }
    }
  });
- if(work.size)await ready();
+ // Never join across an unfinished sentence. Otherwise a cached suffix
+ // appears early and jumps around as the missing text is streamed.
+ function prefix(parts){
+   const gap=parts.indexOf(null);
+   return (gap<0?parts:parts.slice(0,gap)).join('');
+ }
+ let initial=stream&&work.size?output.map(prefix):undefined;
+ if(initial&&cachedPrefix){
+   parentPort.postMessage({delta:{initial}});
+   initial=undefined;
+ }
+
  let ok=0;
- const initial=stream?output.map(parts=>parts.join('')):undefined;
- let last=0,first=true;
- for(const {key,s,lang,assign} of work.values()){
+ let last=0;
+ function emit(index,value){
+   parentPort.postMessage({delta:{index,value,initial}});
+   initial=undefined;
+ }
+ for(const {key,s,lang,fast,assign} of work.values()){
+   if(stop.interrupted)return;
    const ids=[];
    const preview=value=>{
      const {i,k,put}=assign[0];
      put(value);
-     parentPort.postMessage({delta:{index:i,value:output[i].slice(0,k+1).join(''),initial:first?initial:undefined}});
-     first=false;
+     emit(i,output[i].slice(0,k+1).join(''));
    };
    const streamer=stream?{
      put(batch){
        for(const id of batch[0])ids.push(Number(id));
-       if(ids.length<3 || Date.now()-last<70)return;
+       if(stop.interrupted||ids.length<3 || Date.now()-last<70)return;
        const value=model.tokenizer.decode(ids,{skip_special_tokens:true}).trim();
        if(!value||value.endsWith('�'))return;
        preview(normalize(value,s,lang,target));
@@ -112,25 +150,84 @@ async function run(texts,target,stream){
      },
      end(){}
    }:null;
-   let translated;
+   let translated,cacheable=true;
    try {
-     const [r]=await model(s,{streamer,src_lang:lang,tgt_lang:target,num_beams:1,max_new_tokens:Math.min(280,Math.max(24,Math.ceil(s.length*1.6))),no_repeat_ngram_size:4});
-     const t=normalize(r.translation_text.trim(),s,lang,target);
+     let raw;
+     if(fast && local){
+       try{
+         const {translateLocal}=require('./local-llm.cjs');
+         raw=await translateLocal({s,profile,signal:stop.controller.signal,
+           preview:value=>{
+             if(!stream||stop.interrupted||!value||Date.now()-last<70)return;
+             preview(normalize(value,s,lang,target));
+             last=Date.now();
+           }});
+       }catch{
+         if(stop.interrupted)return;
+         local=false;
+         parentPort.postMessage({fallback:true});
+       }
+     }
+     if(fast && !raw){
+       if(profile==='qwen4'||profile==='qwen8')cacheable=false;
+       try{
+         const translate=await Promise.race([englishModel(profile==='beam3'?'beam3':'fast'),stop.cancelled]);
+         if(stop.interrupted)return;
+         raw=translate(s);
+         if(!raw||/(.{4,})\1{3}/u.test(raw))raw=undefined;
+       }catch{ /* Unavailable WebAssembly or assets: use the bundled multilingual model. */ }
+     }
+     if(!raw){
+       if(!model)await Promise.race([ready(),stop.cancelled]);
+       if(stop.interrupted)return;
+       stop.criteria ||= new (require('@huggingface/transformers').InterruptableStoppingCriteria)();
+       const [r]=await model(s,{streamer,stopping_criteria:[stop.criteria],src_lang:lang,tgt_lang:target,num_beams:1,max_new_tokens:Math.min(280,Math.max(24,Math.ceil(s.length*1.6))),no_repeat_ngram_size:4});
+     if(stop.interrupted)return;
+       raw=r.translation_text.trim();
+     }
+     const t=normalize(raw,s,lang,target);
      if(t && !/(.{4,})\1{3}/u.test(t)){
        translated=t;ok++;
-       if(cache.size>=512)cache.delete(cache.keys().next().value);
-       cache.set(key,t);
+       if(cacheable){
+         if(cache.size>=512)cache.delete(cache.keys().next().value);
+         cache.set(key,t);
+       }
      }
    }catch{ /* Keep this fragment, continue with the next language. */ }
-   if(stream)preview(translated||s);
+   if(stop.interrupted)return;
    for(const {put} of assign)put(translated||s);
+   if(stream){
+     const updated=new Set();
+     for(const {i,k} of assign){
+       if(updated.has(i))continue;
+       updated.add(i);
+       const gap=output[i].indexOf(null);
+       if(gap<0||k<gap)emit(i,prefix(output[i]));
+     }
+   }
    parentPort.postMessage({done:Math.floor(ok*texts.length/work.size)});
+   if(fast && !stop.interrupted)await new Promise(resolve=>setImmediate(resolve));
  }
  if(work.size&&!ok)throw Error('模型未能翻译正文，已保留原文。');
  return output.map(parts=>parts.join(''));
 }
-parentPort.on('message',async ({texts,target,warm,stream})=>{
- if(warm){try{await ready();}catch{ /* retry on first request */ }return;}
- try{parentPort.postMessage({result:await run(texts,target,stream)});}
- catch(e){parentPort.postMessage({error:String(e.message).slice(0,220)});}
+let running;
+parentPort.on('message',async ({id,texts,target,warm,stream,cancel,profile='m2m'})=>{
+ if(cancel!==undefined){
+   if(running?.id===cancel)running.cancel();
+   return;
+ }
+ if(warm){try{
+   if(profile==='m2m')await ready();
+   else if(profile==='fast'||profile==='beam3')(await englishModel(profile))('Hello.');
+ }catch{ /* retry on first request */ }return;}
+ const stop={interrupted:false,controller:new AbortController()};
+ stop.cancelled=new Promise(resolve=>{
+   running={id,cancel:()=>{stop.interrupted=true;stop.controller.abort();stop.criteria?.interrupt();resolve();}};
+ });
+ try{
+   const result=await run(texts,target,stream,stop,profile);
+   parentPort.postMessage(stop.interrupted?{cancelled:true}:{result});
+ }catch(e){parentPort.postMessage({error:String(e.message).slice(0,220)});}
+ finally{running=undefined;}
 });

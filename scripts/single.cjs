@@ -13,3 +13,5 @@ if(!process.env.KT_KEEP_BIN)for(const platform of ['win32','linux','darwin'])for
 }
 const file=out+'/worker.cjs';
 fs.writeFileSync(file,fs.readFileSync(file,'utf8').replaceAll('../bin/napi-v3/','./bin/napi-v3/'));
+// Fixed upstream enzh assets, also available to fully offline builds.
+fs.cpSync(path.resolve('models/enzh'),path.join(out,'enzh'),{recursive:true});

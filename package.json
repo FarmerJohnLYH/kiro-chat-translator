@@ -1,8 +1,8 @@
 {
   "name": "kiro-chat-translator",
   "displayName": "Kiro Chat Translator · 离线多语翻译",
-  "description": "使用 M2M100 离线翻译。经同意后自动备份并适配已验证的 Kiro、Codex、Claude Code 聊天脚本。",
-  "version": "1.5.6",
+  "description": "英中优先，长回复自动预译，点击显示并流式续译，离线多语回退。经同意后自动备份并适配已验证的 Kiro、Codex、Claude Code 聊天脚本。",
+  "version": "1.6.0",
   "publisher": "YuanhaoLiu",
   "private": true,
   "license": "MIT",
@@ -238,7 +238,7 @@
             "葡萄牙语",
             "俄语"
           ],
-          "description": "M2M100 离线翻译的目标语言，默认简体中文。"
+          "description": "离线翻译的目标语言，默认简体中文。"
         },
         "kiroTranslate.buttonPosition": {
           "type": "string",
@@ -277,13 +277,39 @@
           "scope": "machine",
           "default": true,
           "description": "首次检测到已验证的 Claude Code 版本时自动备份并适配。关闭不会还原文件，请使用「还原聊天扩展文件」。"
+        },
+        "kiroTranslate.pretranslate": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "在受信任的工作区，使用本机扩展宿主的空闲资源预译最新英文长回复。点击翻译图标才显示结果。关闭后停止后台预译，启用后重新打开对话生效。"
+        },
+        "kiroTranslate.translationProfile": {
+          "type": "string",
+          "scope": "machine",
+          "default": "fast",
+          "enum": [
+            "fast",
+            "beam3",
+            "m2m",
+            "qwen4",
+            "qwen8"
+          ],
+          "enumDescriptions": [
+            "快速英中（默认）· Bergamot 单路解码，其余方向自动使用 M2M100。",
+            "英中多候选 · Bergamot 保留三条候选路径，耗时较高，部分句子更自然，其他方向使用 M2M100。",
+            "多语模型 · 所有方向都使用 M2M100。英语长文通常更慢。",
+            "本地 Qwen3 4B（可选）· 需扩展宿主已有 Ollama 和 qwen3:4b，英文原文仅发往该宿主 127.0.0.1:11434。不可用时回退内置模型。",
+            "本地 Qwen3 8B（可选）· 需扩展宿主已有 Ollama 和 qwen3:8b，英文原文仅发往该宿主 127.0.0.1:11434。不可用时回退内置模型。"
+          ],
+          "description": "离线模型与解码方式。设置仅影响新翻译。"
         }
       }
     }
   },
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node --test --test-concurrency=1 test/connection.test.js test/markdown.test.js test/sessions.test.js test/host.test.js test/status.test.js",
+    "test": "node --test --test-concurrency=1 test/connection.test.js test/markdown.test.js test/sessions.test.js test/host.test.js test/status.test.js test/offline-queue.test.js test/pretranslate.test.js test/local-llm.test.js",
     "vscode:prepublish": "npm run build",
     "package": "vsce package --no-dependencies --allow-missing-repository"
   },

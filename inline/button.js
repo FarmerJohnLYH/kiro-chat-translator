@@ -1,6 +1,6 @@
 function messageTranslationButton(api) {
   const pending=new Map();
-  function request(text,onDelta,signal) {
+  function request(text,onDelta,signal,background=false) {
     return new Promise((resolve,reject)=>{
       const id=crypto.randomUUID();
       function cancel(){
@@ -22,7 +22,7 @@ function messageTranslationButton(api) {
         else resolve(data);
       });
       pending.get(id).onDelta=onDelta;
-      const event={type:'kiroTranslate.inline',id};
+      const event={type:background?'kiroTranslate.prefetch':'kiroTranslate.inline',id};
       if(text!==undefined)event.text=text;
       api.postMessage(event);
     });
@@ -35,6 +35,77 @@ function messageTranslationButton(api) {
     done?.(data);
   });
   let prefs;
+  // The host keeps any translations. No hidden copy of the rendered reply,
+  // background stream of tokens, history walk, or scroll changes in the view.
+  let latest, timer, background;
+  function stopBackground() {
+    clearTimeout(timer);
+    background?.abort();
+    background=undefined;
+  }
+  function longEnglish(text) {
+    if(typeof text!=='string'||text.length<240||text.length>32768)return false;
+    const prose=text.replace(/^ {0,3}(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}(?:`{3,}|~{3,})|(?![\s\S]))/gm,' ')
+      .replace(/`[^`\n]+`/g,' ');
+    const letters=prose.match(/\p{L}/gu)?.length||0;
+    const english=prose.match(/[a-z]/gi)?.length||0;
+    return english>=120 && english*2>letters &&
+      /\b(the|this|that|your|you|are|and|which|with|for|not|will|from|when|how|there|should|would|can|then|was|have|has|cannot|please)\b/i.test(prose) &&
+      (prose.match(/\b[a-z]{2,}\b/gi)?.length||0)>=20;
+  }
+  function schedule() {
+    clearTimeout(timer);
+    const item=latest;
+    if(!item?.near || document.hidden){stopBackground();return;}
+    timer=setTimeout(()=>{
+      if(item!==latest)return;
+      if(!item.node.isConnected || document.hidden || item.bar.closest('[hidden],[aria-hidden="true"]') ||
+         !item.bar.getClientRects().length || getComputedStyle(item.bar).visibility!=='visible'){
+        stopBackground();return;
+      }
+      let text;
+      try { text=item.node.ktRead?.(); } catch { return; }
+      if(text===item.previous)return;
+      stopBackground();
+      if(item.clicked(text) || !longEnglish(text))return;
+      item.previous=text;
+      const job=background=new AbortController();
+      request(text,undefined,job.signal,true).catch(()=>{}).finally(()=>{
+        if(background===job)background=undefined;
+      });
+    },350);
+  }
+  const near=typeof IntersectionObserver==='function' && new IntersectionObserver(entries=>{
+    for(const entry of entries) {
+      if(entry.target!==latest?.bar)continue;
+      if(!latest.node.isConnected){release();return;}
+      latest.near=entry.isIntersecting;
+      schedule();
+    }
+  },{rootMargin:'0px 0px '+Math.max(innerHeight,400)*2+'px 0px'});
+  const detached=new MutationObserver(()=>{
+    if(latest && !latest.node.isConnected)release();
+  });
+  function release(){
+    stopBackground();
+    near.disconnect();
+    detached.disconnect();
+    if(latest)latest.previous=undefined;
+    latest=undefined;
+  }
+  document.addEventListener('visibilitychange',schedule);
+  window.addEventListener('pagehide',stopBackground);
+  function consider(item) {
+    if(!near || !item.node.isConnected)return;
+    if(latest===item){schedule();return;}
+    // React can refresh older mounted rows after the newest action row.
+    if(latest?.node.isConnected &&
+       (item.node.compareDocumentPosition(latest.node)&Node.DOCUMENT_POSITION_FOLLOWING))return;
+    release();
+    latest=item;
+    detached.observe(item.bar,{childList:true,subtree:true});
+    near.observe(item.bar);
+  }
   const icon='<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.3"><path d="M1.25 3.25h8.4M5.5 1.35v1.9M3.15 5.1c.95 2.6 2.15 3.95 4.4 5.35M7.9 3.5c-.75 4-2.95 6.6-6.35 8.3M7.7 14.45l3.4-8.5 3.45 8.5M9 11.5h4.25"/></svg>';
   return function mount(node,read,app) {
     if(!node) return;
@@ -123,7 +194,7 @@ function messageTranslationButton(api) {
       }
     }
     prefs ??= request();
-    prefs.then(({position,language})=>{
+    prefs.then(({position,language,pretranslate})=>{
       btn.title='翻译为'+language;
       const left=position==='left';
       if(app==='kiro' && left) {
@@ -137,9 +208,15 @@ function messageTranslationButton(api) {
         node.style.order=left?'-100':'100';
         node.style[left?'marginRight':'marginLeft']='auto';
       }
+      if(pretranslate===true){
+        const item={node,bar,clicked:text=>text===saved};
+        node.ktConsider=()=>consider(item);
+        node.ktConsider();
+      }
     }).catch(()=>{prefs=undefined;});
-    let saved,complete=false;
+    let saved,complete=false,fallback=false;
     node.ktRefresh=()=>{
+      node.ktConsider?.();
       if(box.isConnected && saved!==node.ktRead?.()){
         removeResult();
         complete=false;
@@ -175,12 +252,23 @@ function messageTranslationButton(api) {
       const job=running=new AbortController();
       btn.setAttribute('aria-busy','true');
       btn.title='停止翻译并收起';
-      box.textContent='正在离线翻译…';
+      // Cached replies normally arrive in one round trip. Keep the busy state
+      // accessible immediately, without briefly flashing a placeholder.
+      box.style.display='none';
+      box.replaceChildren();
+      const waiting=setTimeout(()=>{
+        if(running!==job)return;
+        box.textContent='正在离线翻译…';
+        box.style.removeProperty('display');
+        fit();
+      },100);
       try {
         if(typeof text!=='string'||!text.trim()) throw Error('这条回复还没有正文。');
         const result=await request(text,delta=>{
           if(running!==job)return;
           if(!node.isConnected||text!==node.ktRead?.()){removeResult();return;}
+          clearTimeout(waiting);
+          box.style.removeProperty('display');
           if(delta.html)draw(delta.html);
           if(Number.isInteger(delta.index)){
             const leaf=box.querySelector('[data-kt-part="'+delta.index+'"]');
@@ -190,14 +278,17 @@ function messageTranslationButton(api) {
         },job.signal);
         if(running!==job)return;
         if(!node.isConnected || text!==node.ktRead?.()) {removeResult();return;}
+        fallback=result.fallback;
         draw(result.html);
         complete=true;
       } catch(e) {if(running===job){box.textContent=e.message;complete=false;}}
       finally {
+        clearTimeout(waiting);
         if(running===job){
+          box.style.removeProperty('display');
           running=undefined;
           btn.removeAttribute('aria-busy');
-          btn.title=complete?'收起或展开译文':'翻译此回复';
+          btn.title=complete?(fallback?'本地大模型不可用，已自动改用内置模型。收起或展开译文':'收起或展开译文'):'翻译此回复';
           fit();
         }
       }
