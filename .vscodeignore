@@ -16,3 +16,6 @@ docs/**
 
 encoder/**
 models/**
+
+# The multilingual engine explicitly uses CPU on all platforms.
+offline/bin/napi-v3/win32/*/DirectML.dll
