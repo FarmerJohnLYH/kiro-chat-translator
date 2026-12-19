@@ -118,7 +118,7 @@ async function adapt(x,ctx,undo,automatic){
   const lock=path.join(storage,'locks',hash(dir));
   await fs.mkdir(path.dirname(lock),{recursive:true});
   try{await fs.mkdir(lock);}catch(e){
-    if(e.code==='EEXIST'&&automatic)return false;
+    if(e.code==='EEXIST')throw Error('适配锁已占用，请稍后重试。');
     throw e;
   }
   try{
@@ -171,29 +171,58 @@ function registerAdapters(vscode,register,ctx){
     if(await w.showInformationMessage(message+' 下次打开窗口生效。','重新加载')==='重新加载')
       await vscode.commands.executeCommand('workbench.action.reloadWindow');
   }
-  async function manual(undo){
+  const failed=new Map(),seen=new Set();
+  const keyOf=x=>'kiroTranslate.1.5.checked.'+hash(x.extensionPath+'@'+x.packageJSON.version);
+  let status;
+  function refresh(){
+    if(!failed.size){status?.hide();return;}
+    if(!w.createStatusBarItem)return;
+    if(!status){
+      status=w.createStatusBarItem(vscode.StatusBarAlignment.Right,100);
+      status.command='kiroTranslate.retryInline';
+      status.name='聊天翻译适配';
+      ctx.subscriptions.push(status);
+    }
+    const pending=[...failed.values()];
+    status.text='$(warning) 点击适配 '+(pending.length===1?pending[0].label:'('+pending.length+')');
+    status.tooltip=pending.map(f=>f.label+' · '+f.reason).join('\n');
+    status.show();
+  }
+  async function manual(undo,retry=false){
+    let item;
     try{
-      const items=targets().map(x=>({label:labels[kind(x)],description:x.id+' · '+x.packageJSON.version,x}));
+      const items=targets().filter(x=>!retry||failed.has(keyOf(x))).map(x=>({label:labels[kind(x)],description:x.id+' · '+x.packageJSON.version,x}));
       if(!items.length)throw Error('当前扩展宿主未找到聊天扩展。');
-      const item=await w.showQuickPick(items,{title:undo?'还原聊天扩展':'选择聊天扩展'});
+      item=retry&&items.length===1?items[0]:await w.showQuickPick(items,{title:undo?'还原聊天扩展':'选择聊天扩展'});
       if(!item)return;
       const action=undo?'还原':'备份并启用';
       if(await w.showWarningMessage(action+' · '+item.description,{modal:true,detail:item.x.extensionPath+'\n'+
         (undo?'将还原此扩展并停止自动适配。':'将修改聊天脚本，可能触发完整性提示。可用「还原聊天扩展文件」撤销。')},action)!==action)return;
-      if(await adapt(item.x,ctx,undo,false))await notify('已完成。');
+      if(retry&&!failed.has(keyOf(item.x)))return;
+      const changed=await adapt(item.x,ctx,undo,false);
+      failed.delete(keyOf(item.x));
+      refresh();
+      await ctx.globalState?.update(keyOf(item.x),!undo);
+      if(changed)await notify('已完成。');
       else void w.showInformationMessage('当前已是最新适配。');
-    }catch(e){void w.showErrorMessage('原消息适配失败 · '+e.message);}
+    }catch(e){
+      const entry=item&&failed.get(keyOf(item.x));
+      if(entry){entry.reason=e.message;refresh();}
+      void w.showErrorMessage('原消息适配失败 · '+e.message);}
   }
   register('enableInline',()=>manual(false));
   register('undoInline',()=>manual(true));
-  const seen=new Set();
+  register('retryInline',()=>manual(false,true));
   async function scan(){
     if(!ctx.globalState||!ctx.globalStorageUri||vscode.workspace.isTrusted===false)return;
     const settings=vscode.workspace.getConfiguration('kiroTranslate');
     const changed=[],errors=[];
-    for(const x of targets()){
-      if(ctx.globalState.get(opt(x))||settings.inspect(setting(x))?.globalValue===false)continue;
-      const key='kiroTranslate.1.5.checked.'+hash(x.extensionPath+'@'+x.packageJSON.version);
+    const active=targets().filter(x=>!ctx.globalState.get(opt(x))&&settings.inspect(setting(x))?.globalValue!==false);
+    const keys=new Set(active.map(keyOf));
+    for(const key of seen)if(!keys.has(key)){seen.delete(key);failed.delete(key);}
+    refresh();
+    for(const x of active){
+      const key=keyOf(x);
       if(seen.has(key)||ctx.globalState.get(key))continue;
       seen.add(key);
       try{
@@ -201,11 +230,20 @@ function registerAdapters(vscode,register,ctx){
           changed.push(labels[kind(x)]);
           await ctx.globalState.update(key,true);
         }
-      }catch(e){errors.push(labels[kind(x)]+' · '+e.message);}
+      }catch(e){
+        if(!seen.has(key))continue;
+        const label=labels[kind(x)];
+        failed.set(key,{label,reason:e.message});
+        refresh();
+        errors.push(label+' · '+e.message);
+      }
     }
     if(errors.length)void w.showErrorMessage(errors.join('；'));
     if(changed.length)void notify('已备份并适配 '+changed.join('、')+'，可用「还原聊天扩展文件」分别撤销。');
   }
+  if(vscode.workspace.onDidChangeConfiguration)ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e=>{
+    if(e.affectsConfiguration('kiroTranslate'))return scan();
+  }));
   if(vscode.extensions.onDidChange)ctx.subscriptions.push(vscode.extensions.onDidChange(scan));
   if(vscode.workspace.onDidGrantWorkspaceTrust)ctx.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(scan));
   return scan();
