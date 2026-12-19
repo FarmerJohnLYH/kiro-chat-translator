@@ -278,7 +278,7 @@ function messageTranslationButton(api) {
         },job.signal);
         if(running!==job)return;
         if(!node.isConnected || text!==node.ktRead?.()) {removeResult();return;}
-        fallback=result.fallback;
+        fallback=result.lowMemory?'memory':result.fallback;
         draw(result.html);
         complete=true;
       } catch(e) {if(running===job){box.textContent=e.message;complete=false;}}
@@ -288,7 +288,7 @@ function messageTranslationButton(api) {
           box.style.removeProperty('display');
           running=undefined;
           btn.removeAttribute('aria-busy');
-          btn.title=complete?(fallback?'本地大模型不可用，已自动改用内置模型。收起或展开译文':'收起或展开译文'):'翻译此回复';
+          btn.title=complete?(fallback==='memory'?'可用内存偏低，已切换到快速英中模型。收起或展开译文':fallback?'本地大模型不可用，已自动改用内置模型。收起或展开译文':'收起或展开译文'):'翻译此回复';
           fit();
         }
       }

@@ -104,8 +104,9 @@ const kind=x=>apps[x.id.toLowerCase()];
 const opt=x=>'kiroTranslate.'+kind(x)+'Restored';
 const setting=x=>'autoEnable'+(kind(x)==='claude'?'Claude':labels[kind(x)]);
 function checkBuild(changes,x){
-  const known=verified[kind(x)];
-  if(changes.length!==known.length || changes.some((c,i)=>hash(c.raw)!==known[i]))
+  const hashes=changes.map(c=>hash(c.raw));
+  const builds=[verified[kind(x)],verified[x.id.toLowerCase()]];
+  if(!builds.some(known=>known && known.length===hashes.length && hashes.every((h,i)=>h===known[i])))
     throw Error('版本未验证，已跳过，不会覆盖原脚本。');
 }
 async function adapt(x,ctx,undo,automatic){
@@ -172,7 +173,10 @@ function registerAdapters(vscode,register,ctx){
       await vscode.commands.executeCommand('workbench.action.reloadWindow');
   }
   const failed=new Map(),seen=new Set();
-  const keyOf=x=>'kiroTranslate.1.5.5.checked.'+hash(x.extensionPath+'@'+x.packageJSON.version);
+  // Consent is per chat extension. A successful compatibility check is only
+  // valid for the combination of translator release and installed chat build.
+  const adapterVersion=ctx.extension?.packageJSON?.version||require('../package.json').version;
+  const keyOf=x=>'kiroTranslate.checked.'+hash(x.extensionPath+'@'+x.packageJSON.version);
   let status;
   function refresh(){
     if(!failed.size){status?.hide();return;}
@@ -202,7 +206,7 @@ function registerAdapters(vscode,register,ctx){
       const changed=await adapt(item.x,ctx,undo,false);
       failed.delete(keyOf(item.x));
       refresh();
-      await ctx.globalState?.update(keyOf(item.x),!undo);
+      await ctx.globalState?.update(keyOf(item.x),undo?undefined:adapterVersion);
       if(changed)await notify('已完成。');
       else void w.showInformationMessage('当前已是最新适配。');
     }catch(e){
@@ -237,13 +241,11 @@ function registerAdapters(vscode,register,ctx){
     refresh();
     for(const x of active){
       const key=keyOf(x);
-      if(!keys.has(key)||seen.has(key)||ctx.globalState.get(key))continue;
+      if(!keys.has(key)||seen.has(key)||ctx.globalState.get(key)===adapterVersion)continue;
       seen.add(key);
       try{
-        if(await adapt(x,ctx,false,true)){
-          changed.push(labels[kind(x)]);
-          await ctx.globalState.update(key,true);
-        }
+        if(await adapt(x,ctx,false,true))changed.push(labels[kind(x)]);
+        await ctx.globalState.update(key,adapterVersion);
       }catch(e){
         if(!seen.has(key))continue;
         const label=labels[kind(x)];

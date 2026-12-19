@@ -1,6 +1,7 @@
 'use strict';
 const parentPort={postMessage:m=>process.send(m),on:(name,fn)=>process.on(name,fn)};
 process.on('disconnect',()=>process.exit(0));
+const memory=require('./memory');
 const path=require('node:path');
 
 const {technical,clause,split:segments,simplify}=require('./technical.cjs');
@@ -73,9 +74,11 @@ const fragments=new Map([['run','运行'],['do not run','不要运行'],['never 
 let model,loading;
 async function ready(){
  if(model)return;
+ if(!loading&&!memory.fits('m2m'))throw memory.shortage(true);
  try{
    loading ||= loadMultilingual()('translation','m2m',{dtype:'q8',device:'cpu',local_files_only:true,session_options:{enableCpuMemArena:false,enableMemPattern:false,graphOptimizationLevel:'all',intraOpNumThreads:Math.min(4,require("node:os").availableParallelism()),interOpNumThreads:1}});
    model=await loading;
+   parentPort.postMessage({resident:'multi'});
  }finally{loading=undefined;}
 }
 // Only load the multilingual session when the selected direction needs it.
@@ -83,6 +86,7 @@ async function ready(){
 let english;
 function englishModel(profile){
  if(english?.profile!==profile){
+  if(!memory.fits('fast'))throw memory.shortage();
   const load=require('./bergamot.cjs').loadBergamot;
   const promise=load(path.join(__dirname,'enzh'),profile==='beam3'?3:1);
   english={profile,promise};
@@ -175,9 +179,16 @@ async function run(texts,target,stream,stop,profile){
          if(stop.interrupted)return;
          raw=translate(s);
          if(!raw||/(.{4,})\1{3}/u.test(raw))raw=undefined;
-       }catch{ /* Unavailable WebAssembly or assets: use the bundled multilingual model. */ }
+       }catch(err){
+         if(memory.exhausted(err)||!memory.fits('fast'))throw memory.shortage();
+         if(stop.light)throw err;
+       }
      }
      if(!raw){
+       if(stop.light||(!model&&!loading&&!memory.fits('m2m'))){
+         if(lang==='en'&&target==='zh')throw memory.shortage();
+         const error=memory.shortage(true);error.heavy=true;throw error;
+       }
        if(!model)await Promise.race([ready(),stop.cancelled]);
        if(stop.interrupted)return;
        stop.criteria ||= new (require('@huggingface/transformers').InterruptableStoppingCriteria)();
@@ -193,7 +204,14 @@ async function run(texts,target,stream,stop,profile){
          cache.set(key,t);
        }
      }
-   }catch{ /* Keep this fragment, continue with the next language. */ }
+   }catch(error){
+     if(memory.exhausted(error)){
+       if(lang!=='en'||target!=='zh')error.heavy=true;
+       throw error;
+     }
+     if(stop.light)throw error;
+     // Preserve an unsupported fragment and continue with the next language.
+   }
    if(stop.interrupted)return;
    for(const {put} of assign)put(translated||s);
    if(stream){
@@ -212,7 +230,7 @@ async function run(texts,target,stream,stop,profile){
  return output.map(parts=>parts.join(''));
 }
 let running;
-parentPort.on('message',async ({id,texts,target,warm,stream,cancel,profile='m2m'})=>{
+parentPort.on('message',async ({id,texts,target,warm,stream,cancel,light,profile='m2m'})=>{
  if(cancel!==undefined){
    if(running?.id===cancel)running.cancel();
    return;
@@ -221,13 +239,13 @@ parentPort.on('message',async ({id,texts,target,warm,stream,cancel,profile='m2m'
    if(profile==='m2m')await ready();
    else if(profile==='fast'||profile==='beam3')(await englishModel(profile))('Hello.');
  }catch{ /* retry on first request */ }return;}
- const stop={interrupted:false,controller:new AbortController()};
+ const stop={light,interrupted:false,controller:new AbortController()};
  stop.cancelled=new Promise(resolve=>{
    running={id,cancel:()=>{stop.interrupted=true;stop.controller.abort();stop.criteria?.interrupt();resolve();}};
  });
  try{
    const result=await run(texts,target,stream,stop,profile);
    parentPort.postMessage(stop.interrupted?{cancelled:true}:{result});
- }catch(e){parentPort.postMessage({error:String(e.message).slice(0,220)});}
+ }catch(e){parentPort.postMessage({error:String(e.message).slice(0,220),memory:memory.exhausted(e),heavy:!!e.heavy});}
  finally{running=undefined;}
 });

@@ -19,12 +19,12 @@ function createPretranslator({prepare,translate,model,label,allow}) {
     const job={text,target:cfg.target,profile:cfg.profile,controller:new AbortController(),readers:new Set(),doc};
     if(background)latest=job;
     const opts={...model(),target:cfg.target,profile:cfg.profile,background,signal:job.controller.signal,
-      onFallback:()=>{job.fallback=true;},
+      onFallback:reason=>{job.fallback=reason||true;},
       onPromoteReady:fn=>{job.promote=fn;},
       onDelta:delta=>{
         if(job.controller.signal.aborted)return;
         const {initial,index,value}=delta;
-        const first=!job.values;
+        const first=!job.values||!!initial;
         if(first)job.values=initial||[];
         if(Number.isInteger(index))job.values[index]=value;
         // No HTML construction, webview IPC or per-token history before a click.
@@ -34,7 +34,7 @@ function createPretranslator({prepare,translate,model,label,allow}) {
       }};
     job.result=translate(doc.texts,opts).then(values=>{
       job.finished=true;
-      const result={html:doc.render(values),language:label(cfg),fallback:!!job.fallback};
+      const result={html:doc.render(values),language:label(cfg),fallback:!!job.fallback,lowMemory:job.fallback==="memory"};
       job.doc=job.values=undefined;
       if(job===latest){
         if(result.html.length>2*1024*1024)forget(job);

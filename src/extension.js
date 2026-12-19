@@ -186,7 +186,8 @@ function activate(ctx) {
   function canWarm(){
     if(workspace.isTrusted===false)return false;
     const {profile,target}=options();
-    return win.state?.focused && require('node:os').freemem()>(target==='zh' && profile!=='m2m'?768:2048)*1024**2 &&
+    if(!require('./memory').fits(target==='zh'?profile:'m2m'))return false;
+    return win.state?.focused && require('node:os').freemem()>(target==='zh' && profile!=='m2m'?1024:2048)*1024**2 &&
       chatIds.some(id=>vscode.extensions.getExtension(id)?.isActive);
   }
   function startWhenActive(){
@@ -212,7 +213,7 @@ function activate(ctx) {
       emit(delta);
     }:undefined;
     const values=await translateOffline(doc.texts,{...localModel(),target:cfg.target,profile:cfg.profile,signal,onProgress,onDelta,
-      onFallback:()=>{cfg.fallback=true;}});
+      onFallback:reason=>{cfg.fallback=reason||true;}});
     return doc.render(values);
   }
 
@@ -220,7 +221,7 @@ function activate(ctx) {
     prepare:(text,target)=>require('./markdown').prepare(text,target),
     translate:translateOffline,model:localModel,label:cfg=>languages[cfg.target][0],
     allow:cfg=>workspace.isTrusted===true && win.state?.focused!==false &&
-      require('node:os').freemem()>(cfg.profile==='m2m'?2048:512)*1024**2
+      require('./memory').fits('fast') && require('./memory').available()>768
   });
   async function inline(text,emit,signal=new AbortController().signal,background=false){
     const cfg=options();
@@ -274,7 +275,8 @@ function activate(ctx) {
         }
         displayed.notice = '模型、代码和 3 个公式自检通过。未读取聊天或请求外部服务。';
       }
-      if(cfg.fallback)displayed.notice='本地大模型不可用，已改用内置模型。';
+      if(cfg.fallback==='memory')displayed.notice='可用内存偏低，已自动切换到快速英中模型。';
+      else if(cfg.fallback)displayed.notice='本地大模型不可用，已改用内置模型。';
       update(last = { ...displayed, zh });
     } catch (error) {
       if (active !== job) return;

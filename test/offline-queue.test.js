@@ -9,11 +9,15 @@ const {translateOffline, disposeOffline} = require('../src/offline');
 // Run the real queue, fork/IPC and translation loop. Only replace the large
 // model and language detector so preemption can be exercised without assets.
 function fixture(t) {
+  // The simulated model allocates no weights. Test scheduling independently
+  // of the memory load of other processes on the test runner.
+  t.mock.method(require('../src/memory'),'available',()=>8192);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-queue-'));
   t.after(() => { disposeOffline(); fs.rmSync(root, {recursive:true,force:true}); });
   const dir = path.join(root, 'offline');
   fs.mkdirSync(dir);
   fs.writeFileSync(path.join(dir,'worker.cjs'), `
+    require(${JSON.stringify(require.resolve('../src/memory'))}).fits=()=>true;
     const Module=require('node:module'), load=Module._load;
     const fs=require('node:fs');
     Module._load=function(name,...args){
