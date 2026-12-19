@@ -37,3 +37,8 @@ for (const dir of dirs) {
 fs.writeFileSync('dist/NOTICE.txt', notices.join('\n\n'));
 console.log('Bundled', [...dirs].map(s => s.slice(13)).join(', '));
 
+// The installation metadata includes the upstream Qwen3 prompt template.
+// Ship its attribution and license even though the GGUF is optional.
+for (const document of ['ATTRIBUTION.txt','LICENSE.txt']) {
+  fs.appendFileSync('dist/NOTICE.txt','\n\n'+fs.readFileSync('scripts/qwen/'+document,'utf8'));
+}

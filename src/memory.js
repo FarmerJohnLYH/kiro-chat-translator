@@ -5,37 +5,15 @@ const MiB=1024**2;
 
 // Leave room for the host, native allocations and decoder scratch space.
 // Linux data-segment limits cover virtual allocations, unlike free RAM.
-// macOS free pages can fall close to zero after a multi-GB file import.
-// Count only the inactive portion bounded by the file cache, never wired
-// pages, compressed memory or swap. vm_stat uses the native page size.
-function darwinEstimate(report,total){
-  const page=Number(/page size of (\d+) bytes/i.exec(report)?.[1]);
-  const free=Number(/^Pages free:\s+(\d+)/m.exec(report)?.[1]);
-  const inactive=Number(/^Pages inactive:\s+(\d+)/m.exec(report)?.[1]);
-  const files=Number(/^File-backed pages:\s+(\d+)/m.exec(report)?.[1]);
-  const bytes=(free+Math.min(inactive,files))*page;
-  return [4096,16384].includes(page) && Number.isSafeInteger(bytes) && bytes<=total ? bytes : 0;
-}
-let sampleAt=0, estimate=0;
-function darwinMemory(physical){
-  if(physical>6400*MiB)return physical;
-  if(Date.now()-sampleAt>2000) {
-    sampleAt=Date.now();
-    estimate=0;
-    try {
-      const report=require('node:child_process').execFileSync('/usr/bin/vm_stat',[],{
-        encoding:'utf8',timeout:250,maxBuffer:16384,env:{LC_ALL:'C'},stdio:['ignore','pipe','ignore']
-      });
-      estimate=darwinEstimate(report,os.totalmem());
-    }catch{/* retain Node's conservative check if system statistics are unavailable */}
-  }
-  return Math.max(physical,estimate);
+// On Darwin libuv counts inactive and purgeable pages in availableMemory.
+// Clamping it to completely unused pages breaks translation right after
+// large downloads. Keep Linux container and Windows limits conservative.
+function estimateFree(platform,physical,available,total) {
+  if(!Number.isFinite(available) || available<0)return physical;
+  return Math.min(platform==='darwin'?total:physical,available);
 }
 function available(){
-  const n=process.availableMemory?.();
-  const physical=os.freemem();
-  if(process.platform==='darwin' && !process.constrainedMemory?.())return darwinMemory(physical)/MiB;
-  return (Number.isFinite(n)&&n>=0?Math.min(n,physical):physical)/MiB;
+  return estimateFree(process.platform,os.freemem(),process.availableMemory?.(),os.totalmem())/MiB;
 }
 function dataLimit(){
   if(process.platform==='linux')try{
@@ -58,4 +36,4 @@ function shortage(heavy=false){
     '可用内存不足，无法启动多语模型。轻量模型仅支持英文译中文，请释放扩展宿主的内存后重试。':
     '可用内存不足，无法完成离线翻译。请释放扩展宿主的内存后重试。'),{code:'ENOMEM'});
 }
-module.exports={darwinEstimate,available,fits,exhausted,shortage};
+module.exports={estimateFree,available,fits,exhausted,shortage};

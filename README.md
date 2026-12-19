@@ -1,21 +1,44 @@
-# Kiro Chat Translator 1.6.1
+# Kiro Chat Translator 1.7.0
 
 原消息下方点击「文/A」，译文边生成边显示。翻译中再点可停止并收起，完成后可直接收起或展开。更新后如提示已适配，请重载窗口。默认译为简体中文。设置中搜索 `kiroTranslate.targetLanguage` 切换目标语言，`kiroTranslate.buttonPosition` 调整左右位置。
 
-## 可选的第三方英中模型
+## 一键安装第三方模型
 
-优先追求速度请保留默认的 `fast`。想试用本机大模型，建议先试 4B。下载下面任意一个导入包即可，脚本会从本仓库下载对应权重、校验并导入。默认翻译和多语回退都不依赖这些可选模型。
+默认的快速英中和多语翻译随扩展安装，断网也能用。想尝试本地大模型，建议先试 **Qwen3 4B**。
 
-| 下载 | 权重下载量 | 建议可用磁盘 | 扩展设置 |
-|---|---:|---:|---|
-| [Qwen3 4B 导入包](https://github.com/FarmerJohnLYH/kiro-chat-translator/releases/download/offline-qwen3-v1/qwen3-4b-installer.zip) | 2.62 GB | 9 GB | `qwen4` |
-| [Qwen3 8B 导入包](https://github.com/FarmerJohnLYH/kiro-chat-translator/releases/download/offline-qwen3-v1/qwen3-8b-installer.zip) | 5.23 GB | 17 GB | `qwen8` |
+1. 按 `F1`，运行 **Kiro Translate · 选择翻译模型**。也可以点「聊天翻译」顶部的模型名，或在设置中搜索 `kiroTranslate.translationProfile`。
+2. 选择 **Qwen3 4B** 或 **Qwen3 8B**。扩展会检查 Ollama 和本地模型。已有且可用时直接试译。缺少组件时，确认提示中的安装位置和下载量，点 **一键安装**。
+3. 通知和右下角状态栏会显示进度。扩展校验文件、导入模型，并用固定英文短句试译。出现 **已切换至 Qwen3** 后即可翻译新的英文回复，无需重启。
 
-1. 在运行翻译扩展的机器上安装并启动 [Ollama](https://ollama.com/download)。如果扩展安装在 SSH 远端，就在那台 Linux 机器上操作。
-2. 完整解压 ZIP。Windows 双击 `Import.cmd`。macOS 和 Linux 在解压目录执行 `bash Import.command`。脚本不会覆盖已有的不同权重。
-3. 等导入成功后，在 Kiro 或 VS Code 设置中搜索 `kiroTranslate.translationProfile`，选择表中的值。点击英文回复下方的翻译图标即可使用。
+<details>
+<summary>查看模型选择、安装和重试按钮的实测截图</summary>
 
-ZIP 只含导入工具和校验清单。网络隔离环境可在联网机器上先下载相应分片。详见[离线安装、实测译文与耗时](models/qwen3/README.md)及 [GitHub 模型发布页](https://github.com/FarmerJohnLYH/kiro-chat-translator/releases/tag/offline-qwen3-v1)。
+下图来自 Linux code-server。SSH 和本地窗口会显示各自的安装位置。
+
+![选择翻译模型](docs/assets/model-picker.png)
+
+![一键安装通知](docs/assets/model-install.png)
+
+点「稍后」后，从右下角重新打开安装提示。
+
+![从状态栏重试](docs/assets/model-later.png)
+
+可用内存不足时，先释放内存后重试，或直接选择其他模型。
+
+![内存不足提示](docs/assets/memory-warning.png)
+
+</details>
+
+| 英译中模型 | 模型权重 | Windows x64 全新安装下载量 | Linux x64 全新安装下载量 | 建议可用磁盘 | 冷启动可用内存下限 |
+|---|---:|---:|---:|---:|---:|
+| Qwen3 4B | 2.62 GB | 4.41 GB | 4.35 GB | 9 GB | 3.5 GiB |
+| Qwen3 8B | 5.23 GB | 7.01 GB | 6.95 GB | 17 GB | 6 GiB |
+
+- **安装位置**跟随翻译扩展。SSH 窗口显示「SSH 远端」时，下载、推理和磁盘占用均在远端。显示「本机」时使用本机资源。
+- **下载中仍可翻译**。点通知里的取消按钮，或点右下角进度再取消。稍后点状态栏「启用 Qwen3」或运行「检测或安装第三方翻译模型」即可重试。中断后尽量续传，服务器不支持时重新下载当前分片。内存不足时继续用内置翻译。
+- **复用已有安装**。优先连接当前扩展宿主的 Ollama，支持已有的本地 Qwen3 4B / 8B GGUF。不会主动替换其他同名模型。找不到可用程序时，从 Ollama 官方 GitHub Release 下载固定版本，在扩展私有目录中解压，无需管理员权限。便携版以 CPU 推理为主，默认不安装 CUDA、ROCm 或 Vulkan 组件。
+- **本地运行**。扩展启动的服务仅监听 `127.0.0.1:11434`，启用 Qwen 后可随扩展重启。关闭扩展时只停止本次由它启动的服务。模型存放在该用户的 Ollama 模型目录，改回内置翻译不会删除已下载模型。
+- **系统与网络**。支持 Windows、Linux、macOS 的 x64 和 ARM64 安装包。需要系统 tar，旧版 Linux 扩展宿主还需 zstd。首次下载需要安装位置可访问 GitHub 及其发布附件域名。完全隔离的机器可用[离线导入包与分片](https://github.com/FarmerJohnLYH/kiro-chat-translator/blob/main/models/qwen3/README.md#断网导入)。
 
 ## 长回复与离线模型
 
@@ -30,9 +53,9 @@ ZIP 只含导入工具和校验清单。网络隔离环境可在联网机器上�
 | fast | 内置 Bergamot，单路解码 | 内置 M2M100 |
 | beam3 | 内置 Bergamot，三路候选搜索，部分句子更自然，耗时较高 | 内置 M2M100 |
 | m2m | 内置 M2M100 418M | 内置 M2M100 |
-| qwen4、qwen8 | 可选，本地 Ollama 中已有的 qwen3:4b 或 qwen3:8b | 内置 M2M100 |
+| qwen4、qwen8 | 可选，按需安装或复用本地 qwen3:4b 或 qwen3:8b | 内置 M2M100 |
 
-默认不访问网络，不需要密钥。只有用户在全局设置明确选择 Qwen 时，英中翻译才会把分句正文发送至扩展宿主的 `127.0.0.1:11434`，预译开启时包括点击前的正文。请仅使用可信的本地 Ollama 服务。不会自动下载 Qwen 权重。服务不可用时退回内置翻译，可在译完后悬停图标查看提示。
+默认不访问网络，不需要密钥。只有用户在全局设置明确选择 Qwen 时，英中翻译才会把分句正文发送至扩展宿主的 `127.0.0.1:11434`，预译开启时包括点击前的正文。请仅使用可信的本地 Ollama 服务。只有在可信工作区点击「一键安装」后，扩展才会从 GitHub 下载缺失的程序或权重。下载安装不发送聊天内容。服务不可用时退回内置翻译，可在译完后悬停图标查看提示。
 
 当扩展宿主可用内存不足时，暂停后台预译，英文译中文会优先切回轻量模型。其他方向没有可替代模型时显示内存提示。
 
@@ -56,7 +79,7 @@ Node.js 24 and Python 3 with onnx==1.17.0. Run `npm ci --ignore-scripts`, `node 
 
 ## 许可
 
-本项目的代码和原创图标采用 [MIT 许可证](LICENSE.txt)。Mozilla 翻译模型及 Bergamot 组件适用 MPL-2.0。见 [来源和声明](models/enzh/NOTICE.txt)、[MPL 2.0](models/enzh/MPL-2.0.txt) 以及安装包中的 `offline/NOTICE.txt` 和 `dist/NOTICE.txt`。本扩展独立开发，与 Kiro 官方无隶属关系。
+本项目的代码和原创图标采用 [MIT 许可证](LICENSE.txt)。Mozilla 翻译模型及 Bergamot 组件适用 MPL-2.0。见 [来源和声明](models/enzh/NOTICE.txt)、[MPL 2.0](models/enzh/MPL-2.0.txt) 以及安装包中的 `offline/NOTICE.txt` 和 `dist/NOTICE.txt`。可选的 Qwen3 权重与模板沿用上游 Apache 2.0 许可，来源及许可见 `dist/NOTICE.txt`。便携版 Ollama 来自[官方发布页](https://github.com/ollama/ollama/releases/tag/v0.40.24)。本扩展独立开发，与 Kiro 官方无隶属关系。
 
 ## Open VSX 踩坑记录
 

@@ -78,13 +78,12 @@ test('no repeated retry and no translation into an unintended language',async t=
   assert.deepEqual(h.attempts(),['m2m','fast','m2m','fast']);
 });
 
-test('macOS estimates reclaimable file cache using native page size without adding anonymous memory',()=>{
-  const sample=page=>'Mach Virtual Memory Statistics: (page size of '+page+' bytes)\nPages free:  1024.\nPages inactive:  80000.\nFile-backed pages:  32768.\nPages wired down:  50000.\n';
-  for(const page of [4096,16384]){
-    assert.equal(memory.darwinEstimate(sample(page),16*1024**3),(1024+32768)*page);
-    assert.equal(memory.darwinEstimate(sample(page).replace('80000','800'),16*1024**3),(1024+800)*page);
-    assert.equal(memory.darwinEstimate(sample(page),1),0);
+test('respect macOS reclaimable cache, physical bounds and process limits',()=>{
+  for(const platform of ['darwin','win32','linux']){
+    assert.equal(memory.estimateFree(platform,256,4096,8192),platform==='darwin'?4096:256);
+    assert.equal(memory.estimateFree(platform,256,undefined,8192),256);
+    assert.equal(memory.estimateFree(platform,2048,512,8192),512);
+    assert.equal(memory.estimateFree(platform,2048,0,8192),0);
   }
-  assert.equal(memory.darwinEstimate(sample(2),1e12),0);
-  assert.equal(memory.darwinEstimate('invalid',1e12),0);
+  assert.equal(memory.estimateFree('darwin',256,20000,8192),8192);
 });
