@@ -64,9 +64,19 @@ async function plan(dir,id,root){
     replace(host,/(\w+)\.html=await \w+\(this\.extensionUri,(\w+),this\.webviewMetaTags\(/g,(s,v)=>'('+bind(v).slice(0,-1)+','+v+').'+s.slice(v.length+1));
     const ui=await find('webview/assets',/\.js$/,'=acquireVsCodeApi();');
     replace(ui,/let (\w+)=acquireVsCodeApi\(\);/g,(s,v)=>s+init(v)+';');
-    const row=await find('webview/assets/async',/\.js$/,'id:"assistantMessageContent.copyResponseTooltip"');
-    replace(row,/children:\[(\(0,\w+\.jsx\))\(\w+\.\w+,\{className:"[^"]+",iconOnly:!0,icons:\{.{1,200}?id:"assistantMessageContent.copyResponseTooltip".{1,210}?onCopy:\w+=>\w+\.\w+\((\w+),\w+\)\}/g,
-      (s,h,txt)=>'children:['+h+'("span",{ref:el=>window.__ktButton?.(el,()=>'+txt+',"codex")}),'+s.slice(10));
+    // The "copyResponseTooltip" string belongs to automation confirmations.
+    // Target the standard assistant action row, including its current text getter.
+    const row=await find('webview/assets/async',/\.js$/,'id:"assistantMessageContent.forkAriaLabel"');
+    const props=row.next.match(/copyText:(\w+),getCopyText:(\w+),forkDisabled:/);
+    if(!props)throw Error('未找到 Codex 回复属性。');
+    const anchor=row.next.indexOf('id:"assistantMessageContent.forkAriaLabel"');
+    const part=row.next.slice(anchor,anchor+8500);
+    const target=part.match(/\(0,(\w+)\.jsxs\)\("div",\{ref:\w+,inert:\w+,"data-markdown-copy":"exclude",className:\w+,children:\[(\w+),\w+,\w+\]\}\)/);
+    if(!target || !part.includes('surface:"assistant_message"'))throw Error('未找到 Codex 回复操作栏。');
+    const token=target[0];
+    const start=row.next.indexOf(token,anchor);
+    const child=target[2]+'&&'+props[1]+'&&(0,'+target[1]+'.jsx)("span",{ref:el=>window.__ktButton?.(el,()=>'+props[2]+'?.()??'+props[1]+',"codex")}),';
+    row.next=row.next.slice(0,start)+token.replace('children:[','children:['+child)+row.next.slice(start+token.length);
     row.next+='\n'+marker;
   }
   return [...changes.values()];

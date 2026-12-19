@@ -44,6 +44,7 @@ function messageTranslationButton(api) {
     if(!bar) return;
     const box=document.createElement('section');
     box.className='kt-inline-result';
+    box.setAttribute("data-markdown-copy","exclude");
     box.setAttribute('aria-live','polite');
     box.style.cssText='margin:6px 0 12px;padding:6px 10px;border-left:2px solid var(--vscode-textLink-foreground,#ad98ef);overflow:auto;overflow-wrap:anywhere;font-size:inherit;line-height:1.6;user-select:text';
     prefs ??= request();
@@ -64,7 +65,7 @@ function messageTranslationButton(api) {
     }).catch(()=>{prefs=undefined;});
     let saved,complete=false;
     node.ktRefresh=()=>{
-      if(box.isConnected && saved!==node.ktRead()){
+      if(box.isConnected && saved!==node.ktRead?.()){
         box.remove();
         complete=false;
       }
@@ -72,7 +73,7 @@ function messageTranslationButton(api) {
     btn.onclick=async event=>{
       event.preventDefault();event.stopPropagation();
       if(!event.isTrusted || btn.disabled) return;
-      const text=node.ktRead();
+      const text=node.ktRead?.();
       if(complete && text===saved && box.isConnected) {
         box.hidden=!box.hidden;
         return;
@@ -81,12 +82,21 @@ function messageTranslationButton(api) {
       saved=text;
       box.hidden=false;
       bar.after(box);
+      // A virtualized chat can remove the action row while keeping its parent.
+      node.ktObserver?.disconnect();
+      const observer=node.ktObserver=new MutationObserver(()=>{
+        if(!node.isConnected || !box.isConnected) {
+          observer.disconnect();
+          box.remove();
+        }
+      });
+      observer.observe(bar.parentElement,{childList:true,subtree:true});
       btn.disabled=true;
       box.textContent='正在翻译…';
       try {
         if(typeof text!=='string'||!text.trim()) throw Error('这条回复还没有正文。');
         const result=await request(text);
-        if(!node.isConnected || text!==node.ktRead()) {box.remove();return;}
+        if(!node.isConnected || text!==node.ktRead?.()) {box.remove();return;}
         // The host escapes raw HTML and renders KaTeX. Drop links and active elements.
         const tmp=document.createElement('template');
         tmp.innerHTML=result.html;
