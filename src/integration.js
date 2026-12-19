@@ -43,8 +43,12 @@ async function plan(dir,id,root){
     const host=await load('dist/extension.js');
     replace(host,/getHtmlForWebview\((\w+),\w+=\{\}\)\{(?=let )/g,(s,v)=>s+bind(v));
     const ui=await find('packages/kiro-ui-agent-chat/dist/assets',/\.js$/,'kiro-turn-usage-summary-actions');
+    // The native copy handler memoizes the first string for the lifetime of
+    // a footer. A recycled React element must read its current props instead.
+    const source=ui.next.match(/getMarkdown:(\w+),requestIds:[^{}]{0,100}\}\)\{const [^;]{0,165}"getTurnMarkdown"/);
+    if(!source)throw Error('无法定位当前消息的读取函数。');
     replace(ui,/(className:"kiro-turn-usage-summary-actions",children:\[)(\w+)\.jsx\((\w+),\{getMarkdown:(\w+)\}\)/g,
-      (s,start,jsx,copy,read)=>start+jsx+'.jsx("span",{ref:el=>(window.__ktButton??=('+button+')(window.vscode))(el,'+read+',"kiro")}),'+s.slice(start.length));
+      (s,start,jsx,copy,read)=>start+jsx+'.jsx("span",{ref:el=>(window.__ktButton??=('+button+')(window.vscode))(el,'+source[1]+',"kiro")}),'+s.slice(start.length));
     ui.next+='\n'+marker;
   }else if(app==='claude'){
     const host=await load('extension.js');

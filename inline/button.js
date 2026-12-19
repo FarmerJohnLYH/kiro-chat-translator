@@ -12,7 +12,9 @@ function messageTranslationButton(api) {
         if(error || !data) reject(Error(error || '请更新翻译扩展。'));
         else resolve(data);
       });
-      api.postMessage({type:'kiroTranslate.inline',id,text});
+      const event={type:'kiroTranslate.inline',id};
+      if(text!==undefined)event.text=text;
+      api.postMessage(event);
     });
   }
   window.addEventListener('message',({data})=>{
@@ -26,7 +28,7 @@ function messageTranslationButton(api) {
   return function mount(node,read,app) {
     if(!node) return;
     node.ktRead=read;
-    if(node.ktAttached) return;
+    if(node.ktAttached) {node.ktRefresh?.();return;}
     node.ktAttached=true;
     const btn=document.createElement('button');
     btn.type='button';
@@ -61,6 +63,12 @@ function messageTranslationButton(api) {
       }
     }).catch(()=>{prefs=undefined;});
     let saved,complete=false;
+    node.ktRefresh=()=>{
+      if(box.isConnected && saved!==node.ktRead()){
+        box.remove();
+        complete=false;
+      }
+    };
     btn.onclick=async event=>{
       event.preventDefault();event.stopPropagation();
       if(!event.isTrusted || btn.disabled) return;
@@ -69,6 +77,7 @@ function messageTranslationButton(api) {
         box.hidden=!box.hidden;
         return;
       }
+      complete=false;
       saved=text;
       box.hidden=false;
       bar.after(box);
@@ -84,6 +93,14 @@ function messageTranslationButton(api) {
         tmp.content.querySelectorAll('script,style,iframe,embed,object,img,video,audio,form,link,meta,base,foreignObject').forEach(e=>e.remove());
         for(const el of tmp.content.querySelectorAll('*')) {
           for(const name of el.getAttributeNames()) if(/^on|href|src|action/i.test(name)) el.removeAttribute(name);
+        }
+        // The host may have no KaTeX fonts or CSS. Chromium supports MathML.
+        for (const math of tmp.content.querySelectorAll('.katex')) {
+          const formula=math.querySelector('math');
+          if(formula) {
+            formula.querySelectorAll('annotation').forEach(n=>n.remove());
+            math.replaceChildren(formula);
+          }
         }
         box.replaceChildren(tmp.content);
         complete=true;
