@@ -12,7 +12,7 @@ async function wait(fn){
  const frames=()=>browser.contexts().flatMap(c=>c.pages()).flatMap(p=>p.frames());
  for(const side of ['right','left']){
   const f=await wait(async()=>{for(const f of frames())if(await f.locator('body#'+side+' button[title*="简体中文"]').count().catch(()=>0))return f;});
-  const buttons=f.locator('button');
+  const buttons=f.locator('button[aria-label="翻译此回复"]');
   const first=buttons.first(), second=buttons.nth(1);
   const left=await first.evaluate(el=>el.getBoundingClientRect().x<innerWidth/2);
   assert.equal(left,side==='left');
@@ -25,6 +25,13 @@ async function wait(fn){
   await second.click();
   await f.locator('article').nth(1).locator('.kt-inline-result code').waitFor();
   assert.equal(await f.locator('article').nth(1).locator('code').innerText(),'other()');
+  assert.equal(await f.locator('.kiro-copy-message-trigger').count(),2);
+  await f.evaluate(()=>window.draw(['The new session contains a different message.']));
+  await f.locator('article').nth(1).waitFor({state:'detached'});
+  assert.equal(await f.locator('.kt-inline-result').count(),0);
+  await first.click();
+  await f.locator('.kt-inline-result').filter({hasText:'新会话'}).waitFor();
+  console.log('official Kiro footer, reused row and new reply passed: '+side);
   console.log('real webview click ok: '+side);fs.writeFileSync('/tmp/ok-'+side,'ok');
  }
  await wait(()=>fs.readFileSync('/tmp/report','utf8').includes('finished'));
