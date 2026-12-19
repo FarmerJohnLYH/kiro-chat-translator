@@ -1,0 +1,107 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+chcp 65001 >nul
+pushd "%~dp0" || exit /b 1
+set "OLLAMA_HOST=http://127.0.0.1:11434"
+set "NO_PROXY=127.0.0.1,localhost"
+set "KT_MODEL=@MODEL@"
+set "KT_SHA=@SHA@"
+set "KT_BASE=@BASE@"
+set "KT_PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+set "KT_OLLAMA="
+set "KT_WORK="
+set "KT_RC=1"
+echo Kiro Chat Translator · 导入 @MODEL@，下载约 @SIZE@ GB。请预留 @SPACE@ GB。
+for %%G in (ollama.exe) do set "KT_OLLAMA=%%~$PATH:G"
+if not defined KT_OLLAMA if exist "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" set "KT_OLLAMA=%LOCALAPPDATA%\Programs\Ollama\ollama.exe"
+if not defined KT_OLLAMA goto :missing
+set "KT_TEMP=.kiro-model-%RANDOM%-%RANDOM%-%RANDOM%"
+mkdir "%KT_TEMP%" || goto :disk
+set "KT_WORK=%KT_TEMP%"
+call :registered
+if errorlevel 10 goto :existing
+if errorlevel 1 goto :end
+copy /b "Modelfile" "%KT_WORK%\Modelfile" >nul || goto :disk
+call :hash "%KT_WORK%\Modelfile" "@MODSHA@"
+if errorlevel 1 goto :end
+@PARTS@
+echo 正在合并并校验完整模型，请稍候…
+copy /b @JOIN@ "%KT_WORK%\model.gguf" >nul || goto :disk
+call :hash "%KT_WORK%\model.gguf" "%KT_SHA%"
+if errorlevel 1 goto :end
+call :registered
+if errorlevel 10 goto :existing
+if errorlevel 1 goto :end
+pushd "%KT_WORK%" || goto :disk
+"%KT_OLLAMA%" create "%KT_MODEL%" -f Modelfile
+set "KT_CREATED=%ERRORLEVEL%"
+popd
+if not "%KT_CREATED%"=="0" goto :createerror
+call :registered
+if not errorlevel 10 goto :createerror
+echo 已导入并核对 %KT_MODEL%。
+goto :ready
+
+:registered
+"%KT_OLLAMA%" list >"%KT_WORK%\list.txt"
+if errorlevel 1 goto :service
+set "KT_PRESENT="
+for /f "usebackq tokens=1" %%G in ("%KT_WORK%\list.txt") do if /i "%%G"=="%KT_MODEL%" set "KT_PRESENT=1"
+if not defined KT_PRESENT exit /b 0
+"%KT_OLLAMA%" show --modelfile "%KT_MODEL%" >"%KT_WORK%\current.txt"
+if errorlevel 1 goto :service
+"%KT_PS%" -NoProfile -NonInteractive -Command "if ((Get-Content -LiteralPath (Join-Path $env:KT_WORK 'current.txt')) -match ('^FROM\s+.*sha256[-:]' + $env:KT_SHA + '\s*$')) {exit 0} else {exit 1}"
+if errorlevel 1 goto :conflict
+exit /b 10
+
+:part
+echo [%~3/@COUNT@] %~1
+set "KT_SRC=%~1"
+if exist "%~1" goto :checkpart
+if "%KT_OFFLINE%"=="1" goto :downloaderror
+set "KT_SRC=%KT_WORK%\%~1"
+"%SystemRoot%\System32\curl.exe" -q --proto "=https" --proto-redir "=https" --fail --location --retry 3 --connect-timeout 30 --output "%KT_SRC%" "%KT_BASE%/%~1"
+if errorlevel 1 goto :downloaderror
+:checkpart
+call :hash "%KT_SRC%" "%~2"
+if errorlevel 1 exit /b 1
+set "KT_PART%~3=%KT_SRC%"
+exit /b 0
+
+:hash
+set "KT_FILE=%~1"
+set "KT_DIGEST=%~2"
+"%KT_PS%" -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $f=Get-Item -LiteralPath $env:KT_FILE; if ($f.PSIsContainer -or ($f.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ((Get-FileHash -LiteralPath $env:KT_FILE -Algorithm SHA256).Hash -ne $env:KT_DIGEST)) {exit 1}; exit 0"
+if errorlevel 1 goto :corrupt
+exit /b 0
+:corrupt
+echo %KT_FILE% 的 SHA-256 校验失败，请核对文件后重试。
+exit /b 1
+:conflict
+echo 本机已有不同的 %KT_MODEL%。请先自行备份并处理重名模型，安装器不会覆盖它。
+exit /b 1
+:service
+echo 请先启动本机 Ollama，再重试。
+exit /b 1
+:downloaderror
+echo 未能下载 %~1。请将 GitHub Release 中的同名文件放在脚本旁边。
+exit /b 1
+:missing
+echo 请先安装并启动 Ollama。
+goto :end
+:disk
+echo 请先完整解压安装包，检查磁盘剩余空间和写入权限。
+goto :end
+:createerror
+echo 未能确认导入。请检查 Ollama 版本和磁盘空间。
+goto :end
+:existing
+echo 已找到相同的模型权重，保留现有配置。
+:ready
+echo 在 Kiro 或 VS Code 设置中搜索 kiroTranslate.translationProfile，选择 @PROFILE@。
+set "KT_RC=0"
+:end
+if defined KT_WORK rmdir /s /q "%KT_WORK%"
+popd
+if not "%KT_NO_PAUSE%"=="1" pause
+exit /b %KT_RC%

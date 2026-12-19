@@ -1,0 +1,67 @@
+#!/bin/bash
+# macOS / Linux. Requires bash 3.2+, ollama, sha256sum or shasum.
+set -eu
+set -o pipefail
+umask 077
+cd -- "$(dirname -- "$0")"
+export OLLAMA_HOST=http://127.0.0.1:11434
+export NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
+model='@MODEL@'
+base='@BASE@'
+sha='@SHA@'
+work=''
+finish() {
+  rc=$?
+  trap - EXIT
+  if [[ -n "$work" ]]; then rm -rf -- "$work"; fi
+  if [[ ${OSTYPE:-} == darwin* && -t 0 ]]; then read -r -p '按回车键关闭。' _ || true; fi
+  exit "$rc"
+}
+trap finish EXIT
+fail() { printf '导入未完成。%s\n' "$*" >&2; exit 1; }
+hash_file() {
+  if command -v sha256sum >/dev/null; then sha256sum < "$1" | awk '{print $1}'
+  else shasum -a 256 < "$1" | awk '{print $1}'; fi
+}
+check() {
+  [[ -f "$1" && ! -L "$1" ]] || fail "缺少普通文件 $1。请完整解压安装包。"
+  [[ "$(hash_file "$1")" == "$2" ]] || fail "$1 的 SHA-256 校验失败，请核对文件后重试。"
+}
+registered() {
+  local inventory first
+  inventory=$(ollama list) || fail '请先启动本机 Ollama，再重试。'
+  if ! awk -v tag="$model" '$1==tag{ok=1} END {exit !ok}' <<<"$inventory"; then return 1; fi
+  first=$(ollama show --modelfile "$model" | awk '/^FROM[[:space:]]/{if (!seen++) print}') || fail "无法检查 $model，未覆盖。"
+  [[ "$first" =~ sha256[-:]$sha[[:space:]]*$ ]] || fail "本机已有不同的 $model。请先自行备份并处理重名模型，安装器不会覆盖它。"
+  return 0
+}
+ready() {
+  printf '%s\n' "$1" '在 Kiro 或 VS Code 设置中搜索 kiroTranslate.translationProfile，选择 @PROFILE@。'
+  exit 0
+}
+part() {
+  local name="$1" digest="$2" src="$1"
+  printf '%s\n' "[$3/@COUNT@] $name"
+  if [[ ! -e "$name" && ! -L "$name" ]]; then
+    [[ "${KT_OFFLINE:-0}" != 1 ]] || fail "离线模式缺少 $name，请放在脚本旁边。"
+    command -v curl >/dev/null || fail "缺少 curl，请手动下载 $name。"
+    src="$work/$name"
+    curl -q --proto '=https' --proto-redir '=https' --fail --location --retry 3 --connect-timeout 30 --output "$src" "$base/$name" || fail "下载失败，请从同一 GitHub Release 下载 $name。"
+  fi
+  check "$src" "$digest"
+  cat "$src" >> "$work/model.gguf" || fail '合并失败，请检查磁盘空间。'
+  if [[ "$src" != "$name" ]]; then rm -f -- "$src"; fi
+}
+printf '%s\n' 'Kiro Chat Translator · 导入 @MODEL@，下载约 @SIZE@ GB。请预留 @SPACE@ GB。'
+command -v ollama >/dev/null || fail '请先安装并启动 Ollama。'
+if registered; then ready "已找到相同的模型权重，保留现有配置。"; fi
+work=$(mktemp -d ./.kiro-model.XXXXXXXX) || fail '请解压到可写目录。'
+cp Modelfile "$work/Modelfile" || fail '请先完整解压安装包。'
+check "$work/Modelfile" '@MODSHA@'
+@PARTS@
+printf '%s\n' '正在校验完整模型并导入 Ollama…'
+check "$work/model.gguf" "$sha"
+if registered; then ready '已找到相同的模型权重，保留现有配置。'; fi
+(cd "$work" && ollama create "$model" -f Modelfile) || fail '请检查 Ollama 版本和剩余磁盘空间。'
+registered || fail 'Ollama 未登记该模型。'
+ready "已导入并核对 $model。"
