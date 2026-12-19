@@ -1,0 +1,14 @@
+Qwen3-4B and Qwen3-8B · Q4_K_M
+Original model family by the Qwen Team, Alibaba Cloud.
+Upstream: https://huggingface.co/Qwen/Qwen3-4B and https://huggingface.co/Qwen/Qwen3-8B
+Weight, prompt template, parameters and license source: Ollama model registry
+https://ollama.com/library/qwen3:4b-q4_K_M
+https://ollama.com/library/qwen3:8b-q4_K_M
+
+The upstream model license is Apache License 2.0, included in LICENSE.txt.
+This is an independent distribution. No endorsement is implied.
+The installer reassembles split downloads to the unmodified registry GGUF,
+uses the original prompt template and generation defaults in a local Modelfile,
+and imports the selected model under qwen3:4b or qwen3:8b for compatibility.
+These names refer to the explicitly pinned quantizations in this distribution.
+The registry's unqualified default tags may point to different weights.
