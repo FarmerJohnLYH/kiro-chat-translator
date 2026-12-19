@@ -7,6 +7,7 @@ const http = require('node:http');
 const {createHash} = require('node:crypto');
 const {once} = require('node:events');
 const {pipeline} = require('node:stream/promises');
+const {setTimeout:delay}=require('node:timers/promises');
 
 // Bundled with the extension. Never fetch filenames, checksums, a Modelfile,
 // or an endpoint from the workspace, another extension, or the release server.
@@ -46,19 +47,22 @@ async function request(method, route, signal, {json, stream, bytes, timeout=5000
   });
   const timer = setTimeout(()=>req.destroy(failed()),timeout);
   try {
-    const response = once(req,'response');
-    const sending = stream ? pipeline(stream, req, {signal}) : req.end(body);
-    const [[res]] = await Promise.all([response,sending]);
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of res) {
-      size += chunk.length;
-      if (size > 1024*1024) throw failed();
-      chunks.push(chunk);
-    }
+    // Read the reply as soon as it arrives. The server can accept the last
+    // byte while the asynchronous file iterator still closes its descriptor.
+    const response = once(req,'response').then(async ([res])=>{
+      const chunks=[];
+      let size=0;
+      for await(const chunk of res) {
+        size+=chunk.length;
+        if(size>1024*1024)throw failed();
+        chunks.push(chunk);
+      }
+      return {status:res.statusCode,chunks};
+    });
+    const sending=stream ? pipeline(stream,req,{signal}) : req.end(body);
+    const [{status,chunks}]=await Promise.all([response,sending]);
     signal?.throwIfAborted();
-    const status = res.statusCode;
-    if (method==='HEAD' || stream) return {status};
+    if(method==='HEAD' || stream)return {status};
     const data = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));
     if (!data || Array.isArray(data) || typeof data!=='object') throw failed();
     return {status, data};
@@ -196,23 +200,41 @@ async function installModel({profile, storage, download, signal, progress}) {
     report('assemble',0);
     for await (const chunk of readParts(dir,spec,signal,n=>report('assemble',n))) hash.update(chunk);
     if (hash.digest('hex')!==spec.sha256) throw Error('合并后的模型 SHA-256 校验失败，未导入。');
-    report('import',0);
-    const upload = await request('POST',blob,signal,{
-      stream:readParts(dir,spec,signal,n=>report('import',n)),
-      bytes:total, timeout:30*60*1000
-    });
-    if (![200,201].includes(upload.status)) throw failed();
+    // Reconcile lost acknowledgements against the digest in the local
+    // store. Repeat only the loopback copy, never the GitHub download.
+    for(let attempt=0;attempt<2;attempt++) {
+      report('import',0);
+      let upload;
+      try {
+        upload=await request('POST',blob,signal,{
+          stream:readParts(dir,spec,signal,n=>report('import',n)),
+          bytes:total,timeout:30*60*1000
+        });
+      } catch { signal?.throwIfAborted(); }
+      if(upload && [200,201].includes(upload.status))break;
+      if(upload && upload.status<500)throw failed();
+      await delay(400,undefined,{signal});
+      const confirm=await request('HEAD',blob,signal);
+      if(confirm.status===200)break;
+      if(confirm.status!==404 || attempt)throw Error('Ollama 未能保存模型权重。请检查磁盘空间后重试。');
+    }
   }
   report('import',total);
-  // A second actor could have installed the same alias during the download.
-  if (await missing(profile,signal,true)) {
-    const result = await request('POST','create',signal,{
-      json:{model,files:{'model.gguf':'sha256:'+spec.sha256},...create,stream:false},
-      timeout:5*60*1000
-    });
-    if (result.status!==200 || result.data.status!=='success' || result.data.error || await missing(profile,signal,true)) {
-      throw failed();
-    }
+  // Recheck the alias before every create. A concurrent or conflicting
+  // assignment must not be overwritten, even if the last response was lost.
+  for(let attempt=0;attempt<2;attempt++) {
+    if(!await missing(profile,signal,true))break;
+    let result;
+    try {
+      result=await request('POST','create',signal,{
+        json:{model,files:{'model.gguf':'sha256:'+spec.sha256},...create,stream:false},
+        timeout:5*60*1000
+      });
+    } catch { signal?.throwIfAborted(); }
+    if(!await missing(profile,signal,true))break;
+    if(attempt || (result && result.status>=400 && result.status<500))
+      throw Error('Ollama 未能注册模型。请检查服务版本及磁盘空间后重试。');
+    await delay(500,undefined,{signal});
   }
   // A cancelled install retains verified parts for resume. Only remove
   // the known files after Ollama itself reports the expected local weights.

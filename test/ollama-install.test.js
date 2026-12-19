@@ -298,3 +298,21 @@ test('only an unexpired, already loaded, matching local model can reduce the mem
   item.expires_at=new Date().toISOString();
   assert.equal(await resident(options.profile),false);
 });
+
+for(const lost of ['blob','create','write'])test('recover interrupted local '+lost+' without a second download',async t=>{
+  const {options,state,spec,requests,downloads,blobPath}=await setup(t);
+  let once=true;
+  state.intercept=(req,res)=>{
+    if(!once || req.method!=='POST' || req.url!==(lost==='create'?'/api/create':blobPath))return false;
+    once=false;
+    if(lost==='blob')state.blob=true;
+    if(lost==='create')state.installed=true;
+    res.destroy();
+    return true;
+  };
+  await installModel(options);
+  assert.equal(state.installed,true);
+  assert.equal(downloads.length,spec.parts.length);
+  assert.equal(requests.filter(r=>r.method==='POST' && r.url===blobPath).length,lost==='write'?2:1);
+  assert.equal(requests.filter(r=>r.url==='/api/create').length,1);
+});

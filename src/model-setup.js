@@ -68,7 +68,7 @@ function createSetup(vscode,ctx,desired,changed,overrides={}) {
     await memoryCheck(api,profile,signal,true);
     let text;
     try {
-      text=await api.translateLocal({profile,signal,s:'Please restart the server.'});
+      text=await api.translateLocal({profile,signal,coldStart:true,s:'Please restart the server.'});
     } catch { signal.throwIfAborted(); }
     if(!text || !/重启|重新启动|重新啟動/.test(text) || !/服务[器端]|伺服器/.test(text))
       throw Error('Ollama 英译中自检未通过。请检查服务、模型及可用内存后重试。');

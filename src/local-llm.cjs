@@ -7,7 +7,7 @@ const cancelled = () => Object.assign(new Error('翻译已取消。'), {name:'Ab
 
 // Use a fresh connection, bypassing global agents and environment proxies.
 // Never follow redirects, pull weights, or pass a configurable endpoint.
-async function readLocal(path, body, signal, consume) {
+async function readLocal(path, body, signal, consume, coldStart=false) {
   if (signal?.aborted) throw cancelled();
   const req = http.request({
     protocol:'http:', hostname:'127.0.0.1', port:11434, agent:false, path,
@@ -15,7 +15,7 @@ async function readLocal(path, body, signal, consume) {
     headers:body ? {'Content-Type':'application/json','Content-Length':Buffer.byteLength(body)} : {}
   });
   const stop = () => req.destroy(fail());
-  const timer = setTimeout(stop, body ? 45000 : 2000);
+  const timer = setTimeout(stop, body ? (coldStart ? 150000 : 45000) : 2000);
   signal?.addEventListener('abort',stop,{once:true});
   try {
     const response = await new Promise((resolve,reject) => {
@@ -43,7 +43,7 @@ async function readLocal(path, body, signal, consume) {
   }
 }
 
-async function translateLocal({s,profile,signal,preview}) {
+async function translateLocal({s,profile,signal,preview,coldStart=false}) {
   const model = models.get(profile);
   if (!model || typeof s !== 'string' || !s.trim() || s.length>4096) throw fail();
   // Check the local inventory before sending even a single sentence. A tag
@@ -89,7 +89,7 @@ async function translateLocal({s,profile,signal,preview}) {
     pending=lines.pop();
     for (const line of lines) frame(line);
     if (end) frame(pending);
-  });
+  },coldStart);
   if (!finished || !output.trim()) throw fail();
   return output.trim();
 }

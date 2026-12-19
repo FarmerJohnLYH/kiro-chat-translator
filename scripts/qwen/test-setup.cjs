@@ -216,7 +216,7 @@ async function main() {
     }
     await waitFor(check(()=>!state.busy && state.lastProgress==='准备就绪' && (cached || state.success) &&
       state.engine.includes('Qwen3 '+variant.toUpperCase()) && prefs.settings.translationProfile===profile),
-      cached?120000:40*60000,'Reader did not switch to selected model');
+      cached?210000:40*60000,'Reader did not switch to selected model');
     if(!cached){
       assert(state.notifications>0 && state.reports>1 && state.downloads.size===2,'Missing download progress');
       assert(external>1,'Expected real runtime and weight downloads');
