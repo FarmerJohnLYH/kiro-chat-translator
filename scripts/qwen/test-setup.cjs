@@ -17,6 +17,10 @@ const phase = process.argv[2], variant = process.env.KT_MODEL;
 const cached = phase==='cached';
 const safe = message => String(message).replace(/https?:\/\/\S+/gi, '[url]').replace(/[\r\n\x00-\x1f]/g,' ').slice(0,300);
 const started = Date.now();
+function memorySnapshot() {
+  log('available MiB',Math.round(require('../../src/memory').available()),'raw MiB',
+    Math.round(os.freemem()/2**20),'process MiB',Math.round(process.availableMemory?.()/2**20));
+}
 const log = (...fields) => console.log('['+Math.round((Date.now()-started)/1000)+'s]', ...fields.map(safe));
 
 async function waitFor(predicate, timeout, reason) {
@@ -199,6 +203,7 @@ async function main() {
     ext=require('../../dist/extension.js');
   } finally {Module._load=load;}
   try {
+    memorySnapshot();
     const api=await ext.activate(ctx);
     await port.open();
     const check=fn=>()=>{
@@ -219,11 +224,13 @@ async function main() {
     assert(await findRuntime(path.join(storage,'ollama-setup')),'Cannot locate the installed runtime');
     assert.equal((await inspectModel(profile)).model,'present','Pinned local GGUF missing after switch');
     log('Selected',state.engine,'progress reports',state.reports,'external HTTP requests',external);
+    memorySnapshot();
     await verifyTranslation(api,profile);
     if(state.error)throw state.error;
     if(cached)assert.equal(external,0,'Unexpected external HTTP request during restart');
     else await fs.writeFile(stateFile,JSON.stringify(prefs),{mode:0o600});
   } catch(error) {
+    memorySnapshot();
     log('Last progress',state.lastProgress,'reader',state.engine);
     throw error;
   } finally {
