@@ -71,7 +71,7 @@ exit /b 0
 :hash
 set "KT_FILE=%~1"
 set "KT_DIGEST=%~2"
-"%KT_PS%" -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $f=Get-Item -LiteralPath $env:KT_FILE; if ($f.PSIsContainer -or ($f.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ((Get-FileHash -LiteralPath $env:KT_FILE -Algorithm SHA256).Hash -ne $env:KT_DIGEST)) {exit 1}; exit 0"
+"%KT_PS%" -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $f=Get-Item -LiteralPath $env:KT_FILE; if ($f.PSIsContainer -or ($f.Attributes -band [IO.FileAttributes]::ReparsePoint)) {exit 1}; $sha=[System.Security.Cryptography.SHA256]::Create(); $stream=[System.IO.File]::OpenRead($f.FullName); try { $digest=[BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','') } finally { $stream.Dispose(); $sha.Dispose() }; if ($digest -ne $env:KT_DIGEST) {exit 1}; exit 0"
 if errorlevel 1 goto :corrupt
 exit /b 0
 :corrupt
