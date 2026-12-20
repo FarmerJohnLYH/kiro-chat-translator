@@ -1,10 +1,16 @@
 name: Verify Windows chat layout
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      check_store:
+        description: Install the current public release through Kiro and verify both translators
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   windows:
-    if: github.repository == 'FarmerJohnLYH/kiro-chat-translator'
+    if: github.ref == 'refs/heads/main' && github.repository == 'FarmerJohnLYH/kiro-chat-translator'
     runs-on: windows-2025
     timeout-minutes: 15
     strategy:
@@ -49,3 +55,20 @@ jobs:
           python -m pip install --disable-pip-version-check playwright==1.62.0
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python test/inline/kiro-view.py
+      - name: Install by ID into an empty Kiro profile and translate
+        if: inputs.check_store && matrix.version == '1.7.61'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'KiroLayoutTest'
+          $cli = Get-ChildItem -Path $dir -Recurse -Filter kiro.cmd | Select-Object -First 1
+          if (!$cli) { throw 'Missing Kiro CLI' }
+          $user = Join-Path $env:RUNNER_TEMP 'FreshKiroData'
+          $ext = Join-Path $env:RUNNER_TEMP 'FreshKiroExtensions'
+          if (Test-Path $ext) { throw 'Expected a clean installation' }
+          $profileArgs = @('--user-data-dir', $user, '--extensions-dir', $ext)
+          & $cli.FullName @profileArgs --install-extension YuanhaoLiu.kiro-chat-translator
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $cli.FullName @profileArgs --list-extensions --show-versions
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python test/inline/store.py $ext
