@@ -1,0 +1,51 @@
+name: Verify Windows chat layout
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.repository == 'FarmerJohnLYH/kiro-chat-translator'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '1.7.54'
+            sha256: 547d80bcbfe831f5035de500c5207605f9acfc1b08a6c6c00734ae8258ef73f6
+          - version: '1.7.61'
+            sha256: f9782466da65369d3586de4ecd939974420f4445167928267810068773ebfde8
+    env:
+      PYTHONUTF8: '1'
+      KIRO_VERSION: ${{ matrix.version }}
+      INSTALLER_SHA: ${{ matrix.sha256 }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the official installer and prepare a temporary Kiro installation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = $env:KIRO_VERSION
+          $url = "https://prod.download.desktop.kiro.dev/releases/stable/win32-x64/signed/$v/kiro-ide-$v-stable-win32-x64.exe"
+          $exe = Join-Path $env:RUNNER_TEMP 'KiroSetup.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'KiroLayoutTest'
+          Invoke-WebRequest -Uri $url -OutFile $exe
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $env:INSTALLER_SHA) { throw 'Installer hash mismatch' }
+          if ((Get-AuthenticodeSignature $exe).Status -ne 'Valid') { throw 'Invalid installer signature' }
+          $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/MERGETASKS=!runcode,!addtopath',"/DIR=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exit $($p.ExitCode)" }
+          $agent = Get-ChildItem -Path $dir -Directory -Filter 'kiro.kiro-agent' -Recurse | Select-Object -First 1
+          if (!$agent) { throw 'Missing Kiro desktop extension' }
+          "KT_KIRO_AGENT=$($agent.FullName)" >> $env:GITHUB_ENV
+          "CHROMIUM=$((Get-Command chrome.exe -ErrorAction SilentlyContinue).Source)" >> $env:GITHUB_ENV
+      - name: Check the real scripts and rollback on a disposable copy
+        run: node test/inline/kiro-adapter.cjs
+      - name: Render the shipped session view in headless Chrome
+        shell: pwsh
+        run: |
+          if (!$env:CHROMIUM) { $env:CHROMIUM = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe' }
+          python -m pip install --disable-pip-version-check playwright==1.62.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python test/inline/kiro-view.py

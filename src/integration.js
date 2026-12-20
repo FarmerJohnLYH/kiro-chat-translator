@@ -105,7 +105,8 @@ const opt=x=>'kiroTranslate.'+kind(x)+'Restored';
 const setting=x=>'autoEnable'+(kind(x)==='claude'?'Claude':labels[kind(x)]);
 function checkBuild(changes,x){
   const hashes=changes.map(c=>hash(c.raw));
-  const builds=[verified[kind(x)],verified[x.id.toLowerCase()]];
+  const id=x.id.toLowerCase();
+  const builds=[verified[kind(x)],verified[id],verified[id+'.windows']];
   if(!builds.some(known=>known && known.length===hashes.length && hashes.every((h,i)=>h===known[i])))
     throw Error('版本未验证，已跳过，不会覆盖原脚本。');
 }
