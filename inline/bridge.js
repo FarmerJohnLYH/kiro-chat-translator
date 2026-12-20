@@ -23,7 +23,7 @@ function chatTranslatorBridge(view, vscode) {
       };
       if(typeof event.text!=='string'){
         if(background)return;
-        response.data=await vscode.commands.executeCommand('kiroTranslate.inline');
+        response.data=await vscode.commands.executeCommand('kiroTranslate.inline',undefined,event.layout);
         relay=response.data?.relay===true;
       }else if(background && api?.prefetchInline){
         response.data=await api.prefetchInline(event.text,job.signal);
@@ -44,7 +44,7 @@ function chatTranslatorBridge(view, vscode) {
           }
         }finally{job.signal.removeEventListener('abort',cancel);}
       }else if(background)response.data={prefetched:false};
-      else response.data=await vscode.commands.executeCommand('kiroTranslate.inline',event.text);
+      else response.data=await vscode.commands.executeCommand('kiroTranslate.inline',event.text,event.layout);
     } catch(error) { response.error=error.message||'请检查翻译扩展是否启用。'; }
     finally{jobs.delete(id);}
     if(!job.signal.aborted)await view.postMessage(response);

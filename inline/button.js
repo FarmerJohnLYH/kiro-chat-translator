@@ -22,7 +22,7 @@ function messageTranslationButton(api) {
         else resolve(data);
       });
       pending.get(id).onDelta=onDelta;
-      const event={type:background?'kiroTranslate.prefetch':'kiroTranslate.inline',id};
+      const event={type:background?'kiroTranslate.prefetch':'kiroTranslate.inline',id,layout:'flow-2'};
       if(text!==undefined)event.text=text;
       api.postMessage(event);
     });
@@ -124,33 +124,127 @@ function messageTranslationButton(api) {
     node.append(btn);
     const bar=app==='kiro'?node.closest('.kiro-turn-usage-summary'):node.parentElement;
     if(!bar) return;
-    const box=document.createElement('section');
+    const box=document.createElement('div');
     box.className='kt-inline-result';
+    box.setAttribute('data-kt-layout','flow-2');
     box.setAttribute("data-markdown-copy","exclude");
     box.setAttribute('aria-live','polite');
-    box.style.cssText='margin:6px 0 12px;padding:6px 10px;border-left:2px solid var(--vscode-textLink-foreground,#ad98ef);box-sizing:border-box;flex:none;width:100%;min-width:0;max-width:100%;height:auto!important;max-height:none!important;overflow:visible!important;overflow-wrap:anywhere;white-space:normal;font-size:inherit;line-height:1.6;user-select:text';
+    box.style.cssText='margin:6px 0 12px;padding:6px 10px;border-left:2px solid var(--vscode-textLink-foreground,#ad98ef);box-sizing:border-box;flex:0 0 auto!important;grid-column:1 / -1;align-self:stretch;width:100%;min-width:0;max-width:100%;min-height:max-content!important;height:auto!important;max-height:none!important;overflow:visible!important;overflow-wrap:anywhere;white-space:normal;font-size:inherit;line-height:1.6;user-select:text';
+    // In Kiro the footer and the reply are direct children of the same flex
+    // column. Keep the first lines in view even when a cached reply arrives
+    // in a single frame. User input immediately gives scroll control back.
+    const timeline=app==='kiro' && bar.closest('.session-view-content');
+    let reading;
+    function beginReading(){
+      cancelAnimationFrame(settleFrame);
+      reading?.abort();
+      if(!timeline || !timeline.clientHeight)return;
+      const controller=reading=new AbortController();
+      const stop=()=>controller.abort();
+      for(const name of ['wheel','touchstart','pointerdown','keydown']){
+        window.addEventListener(name,stop,{capture:true,passive:true,signal:controller.signal});
+      }
+      const rect=timeline.getBoundingClientRect();
+      const footer=bar.getBoundingClientRect().bottom-rect.top;
+      const start=timeline.scrollTop;
+      controller.align=()=>{
+        if(controller.signal.aborted || !box.offsetHeight)return;
+        // Scroll only the chat, never the surrounding IDE or a nested result.
+        const top=box.getBoundingClientRect().top-timeline.getBoundingClientRect().top+timeline.scrollTop;
+        const room=Math.max(0,timeline.clientHeight-Math.min(footer,96,timeline.clientHeight*.3));
+        const shift=top-start+Math.min(room,box.offsetHeight+12)-timeline.clientHeight;
+        const target=start+Math.max(0,shift);
+        if(Math.abs(timeline.scrollTop-target)>1)timeline.scrollTop=target;
+      };
+    }
     // A fixed-height footer cannot grow. Move just the translation out of
     // clipping containers, never resize the chat viewport or open a dialog.
-    let frame=0;
+    let frame=0,settleFrame=0;
+    const formulaWidths=new WeakMap();
+    function fitFormulas(){
+      const width=box.clientWidth;
+      if(!width)return;
+      for(const math of box.querySelectorAll('math')){
+        if(formulaWidths.get(math)===width)continue;
+        formulaWidths.set(math,width);
+        math.style.removeProperty('zoom');
+        const row=math.querySelector(':scope > semantics > mrow');
+        if(row)row.style.removeProperty('display');
+        if(!math.clientWidth || math.scrollWidth<=math.clientWidth+1)continue;
+        // Only wrap an oversized outer row. Never split a nested fraction,
+        // exponent or limit. Scale a single unbreakable matrix as a last resort.
+        if(row)row.style.cssText='display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:.25em';
+        if(math.scrollWidth>math.clientWidth+1)
+          math.style.zoom=String((math.clientWidth-1)/math.scrollWidth);
+      }
+    }
     function place(){
       frame=0;
       if(!node.isConnected || !box.isConnected || box.hidden)return;
+      fitFormulas();
       let anchor=bar;
       for(let p=bar.parentElement;p&&p!==document.body;p=p.parentElement){
+        // Codex measures a turn asynchronously. Escaping its transient clip
+        // would put the result outside the row used for virtualization.
+        if(p===timeline || p.matches('[data-turn-key],[data-virtualized-turn]'))break;
         const css=getComputedStyle(p);
-        if(['auto','scroll'].includes(css.overflowY))break;
+        if(['auto','scroll'].includes(css.overflowY)){
+          // A scrollable wrapper around just the action row is not the chat.
+          if(p.firstElementChild===anchor && p.lastElementChild===box &&
+             anchor.nextElementSibling===box && p.scrollHeight>p.clientHeight+1 &&
+             !p.matches('main,[role="log"],[role="feed"]') && p.parentElement!==document.body){
+            anchor=p;
+            continue;
+          }
+          break;
+        }
         const horizontal=css.display.includes('flex')&&css.flexDirection.startsWith('row');
         if(horizontal&&anchor.parentElement===p)anchor=p;
         if(['hidden','clip'].includes(css.overflowY)&&p.contains(box)&&
            box.getBoundingClientRect().bottom>p.getBoundingClientRect().bottom+1)anchor=p;
       }
       if(anchor!==bar && anchor.contains(box))anchor.after(box);
+      reading?.align();
+      if(!running && reading && !reading.signal.aborted){
+        cancelAnimationFrame(settleFrame);
+        const session=reading;
+        settleFrame=requestAnimationFrame(()=>{session.align();session.abort();});
+      }
     }
     function fit(){
       if(!frame)frame=requestAnimationFrame(place);
     }
-    let running;
-    function draw(html){
+    let running,stream;
+    // Stage later Markdown off-DOM. A cached suffix, code fence, or empty
+    // list must not open a gap below the line currently being translated.
+    function stage(fragment){
+      const leaves=new Map();
+      const steps=[];
+      let pending=[];
+      function collect(parent,content){
+        for(const child of [...content.childNodes]){
+          pending.push([parent,child]);
+          if(child.hasAttribute?.('data-kt-part')){
+            leaves.set(Number(child.dataset.ktPart),child);
+            steps.push({leaf:child,pending});
+            pending=[];
+          }else if(child.querySelector?.('[data-kt-part]')){
+            collect(child,child);
+            child.replaceChildren();
+          }
+        }
+      }
+      collect(box,fragment);
+      let at=0;
+      return (index,value)=>{
+        const leaf=leaves.get(index);
+        if(leaf && typeof value==='string')leaf.textContent=value;
+        while(at<steps.length && steps[at].leaf.textContent){
+          for(const [parent,child] of steps[at++].pending)parent.append(child);
+        }
+      };
+    }
+    function draw(html,partial=false){
         // The host escapes raw HTML and renders KaTeX. Drop links and active elements.
         const tmp=document.createElement('template');
         tmp.innerHTML=html;
@@ -166,12 +260,19 @@ function messageTranslationButton(api) {
             math.replaceChildren(formula);
           }
         }
-        box.replaceChildren(tmp.content);
-        format();
+        format(tmp.content);
+        stream=undefined;
+        if(partial && tmp.content.querySelector('[data-kt-part]')){
+          box.replaceChildren();
+          stream=stage(tmp.content);
+        }else box.replaceChildren(tmp.content);
     }
     function removeResult(){
       running?.abort();
       running=undefined;
+      stream=undefined;
+      reading?.abort();
+      cancelAnimationFrame(settleFrame);
       btn.removeAttribute('aria-busy');
       btn.title='翻译此回复';
       node.ktObserver?.disconnect();
@@ -180,14 +281,14 @@ function messageTranslationButton(api) {
       frame=0;
       box.remove();
     }
-    function format(){
-      for(const el of box.querySelectorAll('pre,code,table,td,th,blockquote,p,ul,ol,li,.katex,.katex-display,math')){
+    function format(fragment){
+      for(const el of fragment.querySelectorAll('pre,code,table,td,th,blockquote,p,ul,ol,li,a,h1,h2,h3,h4,h5,h6,.katex,.katex-display,math')){
         el.style.setProperty('max-height','none','important');
         el.style.setProperty('height','auto','important');
         el.style.setProperty('overflow','visible','important');
         el.style.maxWidth='100%';
         el.style.boxSizing='border-box';
-        el.style.overflowWrap='anywhere';
+        el.style.setProperty('overflow-wrap','anywhere','important');
         if(el.matches('pre,code'))el.style.setProperty('white-space','pre-wrap','important');
         if(el.matches('table')){el.style.width='100%';el.style.tableLayout='fixed';}
         if(el.matches('td,th'))el.style.whiteSpace='normal';
@@ -229,11 +330,13 @@ function messageTranslationButton(api) {
       const text=node.ktRead?.();
       if(complete && text===saved && box.isConnected) {
         box.hidden=!box.hidden;
-        if(!box.hidden){bar.after(box);fit();}
+        if(!box.hidden){beginReading();bar.after(box);fit();}
+        else reading?.abort();
         return;
       }
       complete=false;
       saved=text;
+      beginReading();
       box.hidden=false;
       bar.after(box);
       // A virtualized chat can remove the action row while keeping its parent.
@@ -269,11 +372,8 @@ function messageTranslationButton(api) {
           if(!node.isConnected||text!==node.ktRead?.()){removeResult();return;}
           clearTimeout(waiting);
           box.style.removeProperty('display');
-          if(delta.html)draw(delta.html);
-          if(Number.isInteger(delta.index)){
-            const leaf=box.querySelector('[data-kt-part="'+delta.index+'"]');
-            if(leaf)leaf.textContent=delta.value;
-          }
+          if(delta.html)draw(delta.html,true);
+          stream?.(delta.index,delta.value);
           fit();
         },job.signal);
         if(running!==job)return;
@@ -285,6 +385,7 @@ function messageTranslationButton(api) {
       finally {
         clearTimeout(waiting);
         if(running===job){
+          stream=undefined;
           box.style.removeProperty('display');
           running=undefined;
           btn.removeAttribute('aria-busy');

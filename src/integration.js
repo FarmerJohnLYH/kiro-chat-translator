@@ -168,7 +168,9 @@ async function adapt(x,ctx,undo,automatic){
 function registerAdapters(vscode,register,ctx){
   const w=vscode.window;
   const targets=()=> (vscode.extensions.all||[]).filter(x=>kind(x)&&x.extensionUri.scheme==='file');
+  let reloadOffered=false;
   async function notify(message){
+    reloadOffered=true;
     if(await w.showInformationMessage(message+' 下次打开窗口生效。','重新加载')==='重新加载')
       await vscode.commands.executeCommand('workbench.action.reloadWindow');
   }
@@ -219,7 +221,7 @@ function registerAdapters(vscode,register,ctx){
   register('retryInline',()=>manual(false,true));
   let asking=false;
   const consent=x=>'kiroTranslate.allowAuto.'+x.id.toLowerCase();
-  async function scan(){
+  async function scan(recheck=false){
     if(!ctx.globalState||!ctx.globalStorageUri||vscode.workspace.isTrusted===false)return;
     const settings=vscode.workspace.getConfiguration('kiroTranslate');
     const changed=[],errors=[];
@@ -234,14 +236,14 @@ function registerAdapters(vscode,register,ctx){
           {modal:true,detail:'将备份并修改上述扩展的聊天脚本，可能触发完整性提示。仅自动处理已验证版本。可用「还原聊天扩展文件」撤销，取消后仍可通过命令手动适配。'},allow);
         for(const x of fresh)await ctx.globalState.update(consent(x),choice===allow);
       }finally{asking=false;}
-      return scan();
+      return scan(recheck);
     }
     const keys=new Set(active.filter(x=>ctx.globalState.get(consent(x))).map(keyOf));
     for(const key of seen)if(!keys.has(key)){seen.delete(key);failed.delete(key);}
     refresh();
     for(const x of active){
       const key=keyOf(x);
-      if(!keys.has(key)||seen.has(key)||ctx.globalState.get(key)===adapterVersion)continue;
+      if(!keys.has(key)||seen.has(key)||(!recheck && ctx.globalState.get(key)===adapterVersion))continue;
       seen.add(key);
       try{
         if(await adapt(x,ctx,false,true))changed.push(labels[kind(x)]);
@@ -260,8 +262,23 @@ function registerAdapters(vscode,register,ctx){
   if(vscode.workspace.onDidChangeConfiguration)ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e=>{
     if(e.affectsConfiguration('kiroTranslate'))return scan();
   }));
-  if(vscode.extensions.onDidChange)ctx.subscriptions.push(vscode.extensions.onDidChange(scan));
-  if(vscode.workspace.onDidGrantWorkspaceTrust)ctx.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(scan));
-  return scan();
+  if(vscode.extensions.onDidChange)ctx.subscriptions.push(vscode.extensions.onDidChange(()=>scan()));
+  if(vscode.workspace.onDidGrantWorkspaceTrust)ctx.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(()=>scan()));
+  // An already open webview can keep the old flex-shrinking renderer even
+  // after the translator updated. Check the installed scripts once, including
+  // a restored profile's cached "checked" flag. Never bypass consent or hashes.
+  let checkedLive=false;
+  return scan().then(()=>async function legacyView(){
+    if(checkedLive || reloadOffered || vscode.workspace.isTrusted===false || !ctx.globalStorageUri)return;
+    checkedLive=true;
+    await scan(true);
+    if(reloadOffered || failed.size)return;
+    const actions=['重新加载'];
+    if(targets().length)actions.push('重新适配');
+    const choice=await w.showInformationMessage?.(
+      '当前聊天仍在使用旧版翻译按钮，长译文可能被压缩。请重新加载窗口。若仍显示旧版，请在聊天扩展所在的本机或 SSH 端重新适配。',...actions);
+    if(choice==='重新加载')await vscode.commands.executeCommand('workbench.action.reloadWindow');
+    if(choice==='重新适配')await manual(false);
+  });
 }
 module.exports={registerAdapters,plan,apply};

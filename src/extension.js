@@ -250,10 +250,16 @@ function activate(ctx) {
   }
   const relay=require('./relay').createRelay(inline);
   subs.push(relay,{dispose:pretranslator.clear});
-  register('inline',text=>inline(text));
+  // Older bridges do not send a layout revision. Keep their translations
+  // working while the host checks whether the running view needs a reload.
+  let adapters;
+  register('inline',(text,layout)=>{
+    if(layout!=='flow-2')void adapters?.then(check=>check()).catch(()=>{});
+    return inline(text??undefined);
+  });
   register('openInline',(text,bg)=>relay.open(text,bg===true));
   register('pollInline',relay.poll);
-  require('./integration').registerAdapters(vscode,register,ctx);
+  adapters=require('./integration').registerAdapters(vscode,register,ctx);
   async function translate(kind, arg) {
     active?.abort();
     const job = active = new AbortController();

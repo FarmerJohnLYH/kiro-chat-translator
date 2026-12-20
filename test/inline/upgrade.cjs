@@ -77,5 +77,27 @@ async function main(){
   assert.deepEqual(hashes(),backups);assert.equal(prompts,1);
   assert.equal(errors.length,1);
   console.log('Same host upgraded both scripts, restart idempotent, modified host protected, rollback exact, manual restore retained');
+
+  // A restored profile may say "already checked", while the actual Kiro
+  // installation still runs the old, compressible overflow:auto element.
+  state.clear();errors.length=0;notices.length=0;
+  await prior('9bc0b6c','1.3.2');
+  const ui=files()[1];
+  const contents=()=>fs.readFileSync(ui,'utf8');
+  assert.match(contents(),/overflow:auto;overflow-wrap:anywhere;font-size:inherit/);
+  state.set('kiroTranslate.allowAuto.kiro.kiro-for-vscode',true);
+  state.set('kiroTranslate.checked.'+key(app+'@1.7.61'),'1.7.1');
+  const legacyView=await run(registerAdapters,project,'1.7.1');
+  assert.ok(!contents().includes('data-kt-layout'));
+  await legacyView();
+  assert.match(contents(),/data-kt-layout/);
+  assert.match(contents(),/flex:0 0 auto!important/);
+  assert.deepEqual(errors,[]);
+  const count=notices.length;
+  await legacyView();
+  assert.equal(notices.length,count);
+  await commands.undoInline();
+  assert.deepEqual(hashes(),backups);
+  console.log('Legacy 1.3.2 renderer with a stale profile upgraded to flow layout, then restored exactly');
 }
 main().finally(()=>fs.rmSync(scratch,{recursive:true,force:true}));

@@ -2,7 +2,7 @@
   "name": "kiro-chat-translator",
   "displayName": "Kiro Chat Translator · 离线多语翻译",
   "description": "英中优先，长回复自动预译，点击显示并流式续译，离线多语回退。经同意后自动备份并适配已验证的 Kiro、Codex、Claude Code 聊天脚本。",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "publisher": "YuanhaoLiu",
   "private": true,
   "license": "MIT",

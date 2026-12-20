@@ -1,6 +1,8 @@
-# Kiro Chat Translator 1.7.0
+# Kiro Chat Translator 1.7.1
 
-原消息下方点击「文/A」，译文边生成边显示。翻译中再点可停止并收起，完成后可直接收起或展开。更新后如提示已适配，请重载窗口。默认译为简体中文。设置中搜索 `kiroTranslate.targetLanguage` 切换目标语言，`kiroTranslate.buttonPosition` 调整左右位置。
+点击回复下方的「文/A」，原文保留在上方，译文按顺序向下展开。鼠标停在译文上时，滚轮也只滚动聊天区。翻译中再点可停止并收起，完成后可直接收起或展开。默认译为简体中文。设置中搜索 `kiroTranslate.targetLanguage` 切换目标语言，`kiroTranslate.buttonPosition` 调整左右位置。
+
+**从旧版升级**　看到适配完成提示后点「重新加载」。已打开的聊天窗口可能还在运行旧按钮。若译文仍挤在小框里，在聊天扩展所在窗口按 `F1` 运行「Kiro Translate · 启用原消息翻译按钮」，选择对应应用并按提示重新加载。已允许自动适配的受支持版本会自动检查和更新脚本。[查看修复前后对比与测试说明](docs/release-1.7.1.md)
 
 ## 一键安装第三方模型
 
