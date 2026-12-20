@@ -1,0 +1,60 @@
+{
+  "command": "--install-extension YuanhaoLiu.kiro-chat-translator",
+  "server": "VS Code Server 1.151.1",
+  "platform": "Linux x64",
+  "registry": "VS Code Marketplace",
+  "clean": true,
+  "install_seconds": 98.38,
+  "signature": "Extension signature verification result for yuanhaoliu.kiro-chat-translator: Success. Internal Code: 0. Executed: true. Duration: 24477ms.",
+  "package_checks": {
+    "archive_sha256": "87be4d42bc92aabd6663497cbc6a26837e109c72ba04224a3a88e24ae1e231fd",
+    "archive_bytes": 514309367,
+    "manifest_verified": true,
+    "version": "1.7.2",
+    "dist/extension.js": "f084a01fd1818252f49a135829e2eef6f6c9187d045002c9c86388590bce1544",
+    "inline/button.js": "b3ca28fd4636259f7a53d8e701cb840f57a1f49453aebc5c8680694088ec39de",
+    "inline/bridge.js": "0cab287a185b7eda471d01460ed5759028da1961462c46cb1d4cca07ebc22aef",
+    "offline/m2m/onnx/encoder_model_quantized.onnx": "13a94e354a9140764eb81102d77d3ec6952d796e6f113c651eeb3c3443da0386",
+    "offline/m2m/onnx/decoder.parts": "57237ec81e54342fa9bc7296eed3a9dd5904583c3df1cda04f7771e6cc188d7d",
+    "offline/worker.cjs": "b483cb7e2e2895e5598d795993267da44c03ecebecc07abdb6ca2ac8227faa48",
+    "match": 68
+  },
+  "offline": "New sockets blocked for translation. VS Code RPC simulated.",
+  "timing_ms": {
+    "english": {
+      "first": 1569,
+      "total": 1606,
+      "parts": 2,
+      "chars": 158,
+      "sha": "b4514b460a92b22b4f3c6adbf4efe2210ef0f893e2b1362b6a25f0a317d8ee94"
+    },
+    "long": {
+      "first": 80,
+      "total": 2864,
+      "parts": 42,
+      "chars": 5483,
+      "sha": "4d1775da2491be6525aebbf16cf3fbe1ddad1b8adf03417dcadaf3e91de5fbeb"
+    },
+    "replay": {
+      "first": 4,
+      "total": 4,
+      "parts": 0,
+      "chars": 5483,
+      "sha": "4d1775da2491be6525aebbf16cf3fbe1ddad1b8adf03417dcadaf3e91de5fbeb"
+    },
+    "japanese": {
+      "first": 11725,
+      "total": 12335,
+      "parts": 9,
+      "chars": 26,
+      "sha": "926d6c9f51c67bb7ff6ef848935cabc959028ed65c6b162724d8b15a936e2874"
+    },
+    "mixed": {
+      "first": 36,
+      "total": 12156,
+      "parts": 116,
+      "chars": 753,
+      "sha": "c5e68e91e5c7a5e7dc826df12b7e0de4091a887df054c8ef46eecaba95c2520b"
+    }
+  }
+}

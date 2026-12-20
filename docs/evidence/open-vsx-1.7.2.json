@@ -1,0 +1,117 @@
+{
+  "command": "kiro-server --install-extension YuanhaoLiu.kiro-chat-translator",
+  "server": "1.7.61",
+  "platform": "Linux x64",
+  "transport": "OpenSSH loopback",
+  "clean": true,
+  "registry": "https://open-vsx.org",
+  "query": {
+    "date": "Sun, 20 Dec 2026 05:02:04 GMT",
+    "age": "103",
+    "x-cache": "MISS, HIT, HIT"
+  },
+  "started": "Sun Dec 20 05:01:59 UTC 2026",
+  "install_seconds": 133.144,
+  "installed": [
+    "yuanhaoliu.kiro-chat-translator@1.7.2",
+    "yuanhaoliu.m2m100-418m-encoder@1.0.0"
+  ],
+  "download_urls": [
+    "https://open-vsx.org/vscode/asset/YuanhaoLiu/kiro-chat-translator/1.7.2/Microsoft.VisualStudio.Services.VSIXPackage?redirect=true&targetPlatform=universal&install=true",
+    "https://open-vsx.org/vscode/asset/YuanhaoLiu/m2m100-418m-encoder/1.0.0/Microsoft.VisualStudio.Services.VSIXPackage?redirect=true&targetPlatform=universal&install=true"
+  ],
+  "signature_checks": [
+    "Result for yuanhaoliu.m2m100-418m-encoder: code=Success, executed=true, duration=9182ms",
+    "Result for yuanhaoliu.kiro-chat-translator: code=Success, executed=true, duration=9924ms"
+  ],
+  "package_checks": [
+    "gallery yuanhaoliu.kiro-chat-translator-1.7.2 261435372 aee32414c7ad3410c2757e9ca9c4a816cc4deaece4fdfbcf2d77b3b61a91a680",
+    "verified 65 files excluding injected package metadata",
+    "gallery yuanhaoliu.m2m100-418m-encoder-1.0.0 234325926 20bb6f7ecbaa858986194101dd3567dd0d02f7f76f666b9539c2f4a470f5e56e",
+    "verified 6 files excluding injected package metadata"
+  ],
+  "offline": "seccomp denies new sockets to model workers and translator. Chromium uses local Kiro React scripts and stylesheet, VS Code messages and test session are simulated.",
+  "adapter": [
+    "1.7.2 update {\"notices\":1,\"prompts\":1,\"errors\":0}",
+    "1.7.2 restart {\"notices\":0,\"prompts\":0,\"errors\":0}"
+  ],
+  "timing_ms": {
+    "long": {
+      "first_delta": 2245,
+      "complete": 3185,
+      "deltas": 48
+    },
+    "jp": {
+      "first_delta": 7688,
+      "complete": 7897,
+      "deltas": 5
+    },
+    "mixed": {
+      "first_delta": 312,
+      "complete": 6152,
+      "deltas": 86
+    }
+  },
+  "layout": [
+    {
+      "height": 553,
+      "scrollHeight": 553,
+      "overflow": "visible",
+      "scrollTop": 0,
+      "outerScroll": 1897,
+      "outerHeight": 365,
+      "outerTop": 1228,
+      "firstY": 101.5,
+      "tailY": 642.609375,
+      "under": true,
+      "bars": 0,
+      "formulas": 1,
+      "code": "return 42"
+    },
+    {
+      "height": 33,
+      "scrollHeight": 33,
+      "overflow": "visible",
+      "scrollTop": 0,
+      "outerScroll": 365,
+      "outerHeight": 365,
+      "outerTop": 0,
+      "firstY": 193,
+      "tailY": 213.796875,
+      "under": true,
+      "bars": 0,
+      "formulas": 0,
+      "code": null
+    },
+    {
+      "height": 199,
+      "scrollHeight": 199,
+      "overflow": "visible",
+      "scrollTop": 0,
+      "outerScroll": 590,
+      "outerHeight": 365,
+      "outerTop": 217,
+      "firstY": 159.5,
+      "tailY": 346.671875,
+      "under": true,
+      "bars": 0,
+      "formulas": 0,
+      "code": null
+    }
+  ],
+  "after_wheel": {
+    "height": 553,
+    "scrollHeight": 553,
+    "overflow": "visible",
+    "scrollTop": 0,
+    "outerScroll": 1897,
+    "outerHeight": 365,
+    "outerTop": 1532,
+    "firstY": -202.5,
+    "tailY": 338.609375,
+    "under": true,
+    "bars": 0,
+    "formulas": 1,
+    "code": "return 42"
+  }
+}
