@@ -6,6 +6,10 @@ on:
         description: Install the current public release through Kiro and verify both translators
         type: boolean
         default: false
+      check_update:
+        description: Also run Kiro's normal extension update before testing the installed release
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -56,8 +60,10 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python test/inline/kiro-view.py
       - name: Install by ID into an empty Kiro profile and translate
-        if: inputs.check_store && matrix.version == '1.7.61'
+        if: (inputs.check_store || inputs.check_update) && matrix.version == '1.7.61'
         shell: pwsh
+        env:
+          CHECK_UPDATE: ${{ inputs.check_update }}
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = Join-Path $env:RUNNER_TEMP 'KiroLayoutTest'
@@ -71,4 +77,10 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $cli.FullName @profileArgs --list-extensions --show-versions
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($env:CHECK_UPDATE -eq 'true') {
+            & $cli.FullName @profileArgs --update-extensions
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & $cli.FullName @profileArgs --list-extensions --show-versions
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
           python test/inline/store.py $ext

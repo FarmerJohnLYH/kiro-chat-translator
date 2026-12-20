@@ -1,4 +1,4 @@
-"""Smoke-test both engines in a clean Kiro extensions directory after installation."""
+"""Smoke-test both engines in a Kiro profile after installation or upgrade."""
 import json
 import os
 import subprocess
@@ -9,15 +9,20 @@ from pathlib import Path
 repo = Path(__file__).resolve().parents[2]
 extensions = Path(sys.argv[1]).resolve()
 version = json.loads((repo / 'package.json').read_text(encoding='utf8'))['version']
+registry = json.loads((extensions / 'extensions.json').read_text(encoding='utf8'))
 
 
 def installed(name):
-    matches = sorted(extensions.glob('yuanhaoliu.' + name + '-*/package.json'))
-    assert len(matches) == 1, matches
-    package = json.loads(matches[0].read_text(encoding='utf8'))
+    # Kiro keeps superseded versions on disk until the next cleanup.
+    matches = [item for item in registry if item['identifier']['id'].lower() == 'yuanhaoliu.' + name]
+    assert len(matches) == 1, name
+    location = (extensions / matches[0]['relativeLocation']).resolve()
+    assert location.parent == extensions
+    package = json.loads((location / 'package.json').read_text(encoding='utf8'))
+    assert package['version'] == matches[0]['version']
     assert package['publisher'] == 'YuanhaoLiu' and package['name'] == name
     print(name, package['version'], flush=True)
-    return matches[0].parent, package
+    return location, package
 
 
 root, manifest = installed('kiro-chat-translator')
