@@ -31,7 +31,7 @@ test('status tracks failed extensions, cancellation, disabled settings and remov
   all.pop();await rescan();assert.equal(visible,false);
 });
 
-test('retry adapts only failed targets and hides after last success',{skip:!process.env.KT_FIXTURES},async t=>{
+test('failures in other adapters show only retry until the last success',{skip:!process.env.KT_FIXTURES},async t=>{
   const fs=require('node:fs'),path=require('node:path');
   const dir=fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(),'kt-retry-')));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
@@ -46,30 +46,28 @@ test('retry adapts only failed targets and hides after last success',{skip:!proc
     fs.appendFileSync(file,'\n// simulated unverified build');
     return {id,extensionPath,file,extensionUri:{scheme:'file'},packageJSON:{version:'test'}};
   });
-  let visible=false,picks=0,rollback=false;
-  const state=new Map(),commands={},errors=[];
+  let picks=0;
+  const state=new Map(),commands={},errors=[],shown=new Set(),visible=new Set();
   const vscode={extensions:{all},StatusBarAlignment:{Right:2},workspace:{getConfiguration:()=>({inspect:()=>({})})},
     window:{createStatusBarItem:()=>({
-      show(){if(this.command==='kiroTranslate.rollbackKiro')rollback=true;else visible=true;},
-      hide(){if(this.command==='kiroTranslate.rollbackKiro')rollback=false;else visible=false;}}),
+      show(){shown.add(this.command);visible.add(this.command);},
+      hide(){visible.delete(this.command);}}),
       showQuickPick(items){picks++;return items[0]},showWarningMessage:(m,o,a)=>a,
       showErrorMessage:m=>errors.push(m),showInformationMessage(){}}};
   await registerAdapters(vscode,(k,f)=>commands[k]=f,{subscriptions:[],extensionPath:path.resolve(__dirname,'..'),
     globalStorageUri:{fsPath:path.join(dir,'store')},globalState:{get:k=>state.get(k),update:(k,v)=>state.set(k,v)}});
-  assert.ok(visible);
-  assert.ok(rollback);
+  assert.deepEqual([...visible],['kiroTranslate.retryInline']);
   assert.ok(fs.readFileSync(all[0].file,'utf8').includes('KT-inline'));
   assert.doesNotMatch(errors[0],/Kiro/);
   assert.match(errors[0],/Claude Code.*版本未验证.*Codex.*版本未验证/);
   for(let i=1;i<3;i++){
     await commands.retryInline();
-    assert.equal(visible,i!==2);
+    assert.deepEqual([...visible],i===2?[]:['kiroTranslate.retryInline']);
     all.forEach(({file},j)=>assert.equal(fs.readFileSync(file,'utf8').includes('KT-inline'),j<=i));
   }
   assert.equal(picks,1);
-  await commands.rollbackKiro();
-  assert.equal(rollback,false);
-  all.forEach(({file},j)=>assert.equal(fs.readFileSync(file,'utf8').includes('KT-inline'),j!==0));
+  assert.deepEqual([...shown],['kiroTranslate.retryInline']);
+  assert.equal(visible.size,0);
   assert.equal(errors.length,1);
 });
 test('declining auto adaptation persists across restarts without file access',async()=>{

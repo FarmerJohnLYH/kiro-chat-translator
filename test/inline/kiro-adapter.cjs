@@ -25,8 +25,11 @@ const ctx={extensionPath:root,subscriptions:[],globalStorageUri:{fsPath:path.joi
 const activate=()=>registerAdapters(editor,(id,cmd)=>{commands[id]=cmd;},ctx);
 
 async function run(){
-  const files=await plan(fixture,target.id,root);
+  const key='kiroTranslate.checked.'+sha(dir+'@'+packageJSON.version);
+  const files=await plan(fixture,target.id,root,undefined,key);
   assert.equal(files.length,2);
+  const bridge=files[0].next.slice(files[0].next.indexOf('/* KT-inline-1.3 */'));
+  assert.ok(bridge.includes(JSON.stringify(key)));
   for(const f of files){
     const copy=path.join(dir,path.relative(fixture,f.file));
     fs.mkdirSync(path.dirname(copy),{recursive:true});
@@ -51,8 +54,10 @@ async function run(){
   await activate();
   assert.deepEqual(errors,[]);
   assert.match(notices.at(-1),/兼容模式/);
+  assert.doesNotMatch(notices.at(-1),/回退/);
   assert.ok(digests().every((h,i)=>h!==edited[i]));
   await activate();
+  await commands.kiroAdapterState(key,true);
   await commands.rollbackKiro();
   assert.deepEqual(errors,[]);
   assert.deepEqual(digests(),edited);

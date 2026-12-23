@@ -34,7 +34,12 @@ function messageTranslationButton(api) {
     pending.delete(data.id);
     done?.(data);
   });
-  let prefs;
+  let prefs,readFailed=false;
+  function reportRead(failed){
+    if(failed===readFailed)return;
+    readFailed=failed;
+    api.postMessage({type:'kiroTranslate.readState',failed});
+  }
   // The host keeps any translations. No hidden copy of the rendered reply,
   // background stream of tokens, history walk, or scroll changes in the view.
   let latest, timer, background;
@@ -94,7 +99,7 @@ function messageTranslationButton(api) {
     latest=undefined;
   }
   document.addEventListener('visibilitychange',schedule);
-  window.addEventListener('pagehide',stopBackground);
+  window.addEventListener('pagehide',()=>{stopBackground();reportRead(false);});
   function consider(item) {
     if(!near || !item.node.isConnected)return;
     if(latest===item){schedule();return;}
@@ -316,9 +321,16 @@ function messageTranslationButton(api) {
       }
     }).catch(()=>{prefs=undefined;});
     let saved,complete=false,fallback=false;
+    const invalid=Symbol();
+    function currentReply(){
+      try{
+        const text=node.ktRead?.();
+        return text==null || typeof text==='string' ? text : invalid;
+      }catch{return invalid;}
+    }
     node.ktRefresh=()=>{
       node.ktConsider?.();
-      if(box.isConnected && saved!==node.ktRead?.()){
+      if(box.isConnected && saved!==currentReply()){
         removeResult();
         complete=false;
       }
@@ -327,7 +339,13 @@ function messageTranslationButton(api) {
       event.preventDefault();event.stopPropagation();
       if(!event.isTrusted || btn.disabled) return;
       if(running){removeResult();return;}
-      const text=node.ktRead?.();
+      // Only a user-initiated Kiro read can flag an adapter failure. Empty
+      // replies, cancellations, prefetch and model errors are unrelated.
+      const text=currentReply();
+      if(app==='kiro'){
+        if(text===invalid)reportRead(true);
+        else if(text?.trim())reportRead(false);
+      }
       if(complete && text===saved && box.isConnected) {
         box.hidden=!box.hidden;
         if(!box.hidden){beginReading();bar.after(box);fit();}
@@ -366,10 +384,11 @@ function messageTranslationButton(api) {
         fit();
       },100);
       try {
-        if(typeof text!=='string'||!text.trim()) throw Error('这条回复还没有正文。');
+        if(text===invalid)throw Error('无法读取这条回复，请重试。');
+        if(!text?.trim()) throw Error('这条回复还没有正文。');
         const result=await request(text,delta=>{
           if(running!==job)return;
-          if(!node.isConnected||text!==node.ktRead?.()){removeResult();return;}
+          if(!node.isConnected||text!==currentReply()){removeResult();return;}
           clearTimeout(waiting);
           box.style.removeProperty('display');
           if(delta.html)draw(delta.html,true);
@@ -377,7 +396,7 @@ function messageTranslationButton(api) {
           fit();
         },job.signal);
         if(running!==job)return;
-        if(!node.isConnected || text!==node.ktRead?.()) {removeResult();return;}
+        if(!node.isConnected || text!==currentReply()) {removeResult();return;}
         fallback=result.lowMemory?'memory':result.fallback;
         draw(result.html);
         complete=true;

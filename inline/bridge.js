@@ -1,11 +1,17 @@
-// Only fixed translation and cancellation messages are accepted from the view.
-function chatTranslatorBridge(view, vscode) {
+// The host supplies the Kiro installation key. Never take a target or command
+// name from the view, or let a webview message initiate a restore.
+function chatTranslatorBridge(view, vscode, kiroKey) {
   if (view.__ktInline) return;
   view.__ktInline = true;
   const jobs = new Map();
   let relay=false;
   view.onDidDispose?.(()=>{for(const job of jobs.values())job.abort();jobs.clear();});
   view.onDidReceiveMessage(async event => {
+    if(kiroKey && event?.type==='kiroTranslate.readState' && typeof event.failed==='boolean'){
+      try{await vscode.commands.executeCommand('kiroTranslate.kiroAdapterState',kiroKey,event.failed);}
+      catch{} // A disabled translator should not break the chat.
+      return;
+    }
     if(typeof event?.id!=='string'||!/^[a-z0-9-]{1,64}$/i.test(event.id))return;
     const id=event.id;
     if(event.type==='kiroTranslate.cancel'){jobs.get(id)?.abort();return;}

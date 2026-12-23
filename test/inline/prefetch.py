@@ -99,4 +99,26 @@ with sync_playwright() as pw:
     assert p.evaluate("events[1].id===events[0].id")
     p.close()
     print('hidden document and detached button with live footer OK',flush=True)
+    for app in ('kiro','codex','claude'):
+        p=open_view(browser,app,False)
+        btn=p.locator('button').last
+        p.evaluate("()=>{document.getElementById('current').ktRead=()=>{throw Error('getter failed')}}")
+        btn.click()
+        assert '无法读取' in p.locator('.kt-inline-result').inner_text()
+        btn.click()
+        failures=[{'type':'kiroTranslate.readState','failed':True}] if app=='kiro' else []
+        assert p.evaluate("events") == failures
+        p.evaluate("setReply('current','')")
+        btn.click()
+        assert p.evaluate("events") == failures
+        p.evaluate("setReply('current','Valid reply')")
+        btn.click()
+        if app=='kiro':
+            failures.append({'type':'kiroTranslate.readState','failed':False})
+        assert p.evaluate("events.slice(0,-1)") == failures
+        assert p.evaluate("events.at(-1).type==='kiroTranslate.inline'")
+        p.evaluate("send(events.at(-1).id,{type:'kiroTranslate.result',error:'Model not found'})")
+        assert p.evaluate("events.length")==len(failures)+1
+        p.close()
+    print('Only a failing Kiro message getter reports a fault, and a valid read clears it',flush=True)
     browser.close()
