@@ -36,3 +36,16 @@ node test/inline/adapters.cjs
 node test/inline/kiro-adapter.cjs
 python test/inline/kiro-view.py
 ```
+
+## 2026 年 12 月 23 日商店实装记录
+
+两家商店均按扩展 ID `YuanhaoLiu.kiro-chat-translator` 全新安装，未指定版本。另用已装 1.7.2 的独立配置执行 `--update-extensions`，核对实际启用的版本。以下为 Linux x64 上的单次观测，下载耗时会受网络和缓存影响。
+
+| 入口 | 客户端 | 全新安装 | 从 1.7.2 更新 | 两次安装结果 |
+| --- | --- | ---: | ---: | --- |
+| [Open VSX](https://open-vsx.org/extension/YuanhaoLiu/kiro-chat-translator) | Kiro 1.7.76 | 101 秒 | 102 秒 | 1.7.3，首装自动拉取编码器 1.0.0，升级复用原编码器 |
+| [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=YuanhaoLiu.kiro-chat-translator) | VS Code Server 1.151.1 | 83 秒 | 62 秒 | 1.7.3，完整包内置编码器 |
+
+两个客户端都通过了商店签名检查。实装文件与发布包一致，校验清单时排除了编辑器自行写入的安装元数据。Marketplace 完整包的 SHA-256 见上文。Open VSX 主包为 261,432,982 字节，SHA-256 为 `c42f1053a4f8b3727c20257c9d479d13ed1816bfa06ec49e7e143c73a9d128a5`。两版的扩展入口、通信桥、按钮与离线翻译进程逐字节一致。
+
+四套实装环境都在禁止新建网络连接后验证了英译中、日译中、24 段流式输出、代码和公式保留。另从每个已安装目录加载扩展入口，在模拟的 SSH 扩展宿主 API 下适配真实 Kiro for VS Code 1.7.76 脚本副本，重启后回退，再次启动时确认两份脚本与原件完全一致。本次更新测试使用客户端更新命令，未等待后台定时更新。
