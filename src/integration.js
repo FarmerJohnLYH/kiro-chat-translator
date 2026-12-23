@@ -31,24 +31,34 @@ async function plan(dir,id,root,originals){
   const init=x=>marker+'window.__ktButton=('+button+')('+x+')';
   const find=async(folder,test,needle)=>{
     const names=(await fs.readdir(path.join(dir,folder))).filter(n=>test.test(n));
+    let match;
     for(const name of names){
       const rel=path.join(folder,name);
       const file=path.join(dir,rel);
       if(!(await fs.lstat(file)).isFile()) continue;
-      if((await fs.readFile(file,'utf8')).includes(needle)) return load(rel);
+      if(!(await fs.readFile(file,'utf8')).includes(needle))continue;
+      if(app!=='kiro')return load(rel);
+      if(match)throw Error('找到多个 Kiro 聊天操作栏脚本，未修改文件。');
+      match=rel;
     }
+    if(match)return load(match);
     throw Error('没有找到兼容的聊天操作栏。');
   };
   if(app==='kiro'){
     const host=await load('dist/extension.js');
-    replace(host,/getHtmlForWebview\((\w+),\w+=\{\}\)\{(?=let )/g,(s,v)=>s+bind(v));
+    replace(host,/getHtmlForWebview\(([\w$]+),[\w$]+=\{\}\)\{(?=let )/g,(s,v)=>s+bind(v));
     const ui=await find('packages/kiro-ui-agent-chat/dist/assets',/\.js$/,'kiro-turn-usage-summary-actions');
     // The native copy handler memoizes the first string for the lifetime of
     // a footer. A recycled React element must read its current props instead.
-    const source=ui.next.match(/getMarkdown:(\w+),requestIds:[^{}]{0,100}\}\)\{const [^;]{0,165}"getTurnMarkdown"/);
-    if(!source)throw Error('无法定位当前消息的读取函数。');
-    replace(ui,/(className:"kiro-turn-usage-summary-actions",children:\[)(\w+)\.jsx\((\w+),\{getMarkdown:(\w+)\}\)/g,
-      (s,start,jsx,copy,read)=>start+jsx+'.jsx("span",{ref:el=>(window.__ktButton??=('+button+')(window.vscode))(el,'+source[1]+',"kiro")}),'+s.slice(start.length));
+    const sources=[...ui.next.matchAll(/getMarkdown:([\w$]+),requestIds:[^{}]{0,100}\}\)\{const [^;]{0,165}"getTurnMarkdown"/g)];
+    if(sources.length!==1)throw Error('无法唯一定位当前消息的读取函数。');
+    const [source]=sources;
+    replace(ui,/(className:"kiro-turn-usage-summary-actions",children:\[)([\w$]+)\.jsx\([\w$]+,\{getMarkdown:[\w$]+\}\)/g,
+      (s,start,jsx,offset)=>{
+        if(source.index>=offset)throw Error('消息读取函数与操作栏不匹配。');
+        const ref=source[1]==='el'?'node':'el';
+        return start+jsx+'.jsx("span",{ref:'+ref+'=>(window.__ktButton??=('+button+')(window.vscode))('+ref+','+source[1]+',"kiro")}),'+s.slice(start.length);
+      });
     ui.next+='\n'+marker;
   }else if(app==='claude'){
     const host=await load('extension.js');
@@ -103,14 +113,19 @@ const labels={kiro:'Kiro',codex:'Codex',claude:'Claude Code'};
 const kind=x=>apps[x.id.toLowerCase()];
 const opt=x=>'kiroTranslate.'+kind(x)+'Restored';
 const setting=x=>'autoEnable'+(kind(x)==='claude'?'Claude':labels[kind(x)]);
-function checkBuild(changes,x){
+function needsCompatibility(changes,x,automatic){
+  // Only called after plan() matched every required hook unambiguously.
   const hashes=changes.map(c=>hash(c.raw));
   const id=x.id.toLowerCase();
   const builds=[verified[kind(x)],verified[id],verified[id+'.windows']];
-  if(!builds.some(known=>known && known.length===hashes.length && hashes.every((h,i)=>h===known[i])))
-    throw Error('版本未验证，已跳过，不会覆盖原脚本。');
+  if(builds.some(known=>known && known.length===hashes.length && hashes.every((h,i)=>h===known[i])))return false;
+  if(kind(x)==='kiro')return true;
+  if(automatic)throw Error('版本未验证，已跳过，不会覆盖原脚本。');
+  return false;
 }
-async function adapt(x,ctx,undo,automatic){
+const skipped=x=>'kiroTranslate.rollback.'+hash(x.id.toLowerCase()+'@'+x.packageJSON.version);
+async function adapt(x,ctx,mode,expectedManifest){
+  const undo=mode==='restore'||mode==='rollback';
   const dir=await fs.realpath(x.extensionPath);
   const storage=ctx.globalStorageUri.fsPath;
   const backup=path.join(storage,'restore',hash(dir));
@@ -124,10 +139,12 @@ async function adapt(x,ctx,undo,automatic){
     throw e;
   }
   try{
+    let changed=true,compat;
     const installed=(await fs.readFile(main,'utf8')).includes(marker);
     if(undo||installed){
       if(!installed)throw Error('当前安装未适配，无需还原。');
       const old=await fs.readFile(manifest,'utf8').catch(()=>{throw Error('未找到原始备份，已跳过。');});
+      if(mode==='rollback'&&hash(old)!==expectedManifest)throw Error('适配记录已变化，无法使用旧提示回退。');
       const entries=JSON.parse(old);
       const originals=new Map(),current=new Map();
       for(const [i,entry] of entries.entries()){
@@ -141,16 +158,17 @@ async function adapt(x,ctx,undo,automatic){
         await apply([...originals].map(([file,next])=>({file,raw:current.get(file),next})));
       }else{
         const changes=await plan(dir,x.id,ctx.extensionPath,originals);
-        if(automatic)checkBuild(changes,x);
+        const fallback=needsCompatibility(changes,x,mode==='auto');
         if(changes.length!==entries.length||changes.some((c,i)=>c.file!==path.resolve(dir,entries[i].name)))throw Error('升级需要不同文件，请先还原旧适配。');
         const edits=changes.map(({file,next})=>({file,raw:current.get(file),next})).filter(c=>c.raw!==c.next);
-        if(!edits.length)return false;
-        const updated=entries.map((e,i)=>({...e,after:hash(changes[i].next)}));
-        await apply([...edits,{file:manifest,raw:old,next:JSON.stringify(updated)}]);
+        changed=edits.length>0;
+        const updated=changed?JSON.stringify(entries.map((e,i)=>({...e,after:hash(changes[i].next)}))):old;
+        if(changed)await apply([...edits,{file:manifest,raw:old,next:updated}]);
+        if(fallback)compat=hash(updated);
       }
     }else{
       const changes=await plan(dir,x.id,ctx.extensionPath);
-      if(automatic)checkBuild(changes,x);
+      const fallback=needsCompatibility(changes,x,mode==='auto');
       await fs.mkdir(backup,{recursive:true});
       const entries=[];
       for(const [i,{file,raw,next}] of changes.entries()){
@@ -159,29 +177,57 @@ async function adapt(x,ctx,undo,automatic){
         if(hash(await fs.readFile(dest))!==hash(raw))throw Error('备份校验失败。');
         entries.push({name:path.relative(dir,file),before:hash(raw),after:hash(next)});
       }
-      await fs.writeFile(manifest,JSON.stringify(entries));
+      const record=JSON.stringify(entries);
+      await fs.writeFile(manifest,record);
+      if(await fs.readFile(manifest,'utf8')!==record)throw Error('备份清单校验失败。');
       await apply(changes);
+      if(fallback)compat=hash(record);
     }
-    await ctx.globalState?.update(opt(x),undo);
-    return true;
+    // Reverting a compatibility patch should not opt out of future versions.
+    if(mode==='rollback')await ctx.globalState.update(skipped(x),true);
+    if(mode==='restore'||mode==='manual')await ctx.globalState.update(opt(x),undo);
+    if(mode==='manual'&&kind(x)==='kiro')await ctx.globalState.update(skipped(x),undefined);
+    return {changed,compat};
   }finally{await fs.rmdir(lock).catch(()=>{});}
 }
 function registerAdapters(vscode,register,ctx){
   const w=vscode.window;
   const targets=()=> (vscode.extensions.all||[]).filter(x=>kind(x)&&x.extensionUri.scheme==='file');
   let reloadOffered=false;
-  async function notify(message){
+  async function notify(message,rollback){
     reloadOffered=true;
-    if(await w.showInformationMessage(message+' 下次打开窗口生效。','重新加载')==='重新加载')
-      await vscode.commands.executeCommand('workbench.action.reloadWindow');
+    const actions=['重新加载'];
+    if(rollback)actions.push('回退本版');
+    const choice=await w.showInformationMessage(message+' 重新加载窗口后生效。',...actions);
+    if(choice==='重新加载')await vscode.commands.executeCommand('workbench.action.reloadWindow');
+    if(choice==='回退本版'&&rollback)await revert(rollback);
   }
   const failed=new Map(),seen=new Set();
   // Consent is per chat extension. A successful compatibility check is only
   // valid for the combination of translator release and installed chat build.
   const adapterVersion=ctx.extension?.packageJSON?.version||require('../package.json').version;
   const keyOf=x=>'kiroTranslate.checked.'+hash(x.extensionPath+'@'+x.packageJSON.version);
-  let status;
+  const checked=x=>ctx.globalState?.get(keyOf(x));
+  const saveCheck=(x,compat)=>ctx.globalState.update(keyOf(x),compat?{adapterVersion,compat}:adapterVersion);
+  const description=x=>x.id+' · '+x.packageJSON.version;
+  const compatible=()=>targets().filter(x=>kind(x)==='kiro'&&checked(x)?.compat&&!ctx.globalState.get(skipped(x)));
+  let status,rollbackStatus;
+  function refreshRollback(){
+    const items=compatible();
+    if(!items.length){rollbackStatus?.hide();return;}
+    if(!w.createStatusBarItem)return;
+    if(!rollbackStatus){
+      rollbackStatus=w.createStatusBarItem(vscode.StatusBarAlignment.Right,99);
+      rollbackStatus.command='kiroTranslate.rollbackKiro';
+      rollbackStatus.name='回退 Kiro 翻译适配';
+      rollbackStatus.text='$(discard) 回退 Kiro 翻译';
+      ctx.subscriptions.push(rollbackStatus);
+    }
+    rollbackStatus.tooltip=items.map(description).join('\n')+'\n已按兼容模式适配。如遇异常，点击恢复本版原始聊天脚本。';
+    rollbackStatus.show();
+  }
   function refresh(){
+    refreshRollback();
     if(!failed.size){status?.hide();return;}
     if(!w.createStatusBarItem)return;
     if(!status){
@@ -195,10 +241,35 @@ function registerAdapters(vscode,register,ctx){
     status.tooltip=pending.map(f=>f.label+' · '+f.reason).join('\n');
     status.show();
   }
+  const reference=x=>({key:keyOf(x),compat:checked(x).compat});
+  function notifyCompatibility(x){
+    return notify('已备份 Kiro 聊天组件 '+x.packageJSON.version+'，并按兼容模式启用翻译。若聊天异常，可在状态栏点击「回退 Kiro 翻译」。',reference(x));
+  }
+  async function revert({key,compat}){
+    try{
+      const x=compatible().find(t=>keyOf(t)===key&&checked(t).compat===compat);
+      if(!x)throw Error('Kiro 适配已变化，请使用当前窗口的回退入口。');
+      await adapt(x,ctx,'rollback',compat);
+      await ctx.globalState.update(key,undefined);
+      failed.delete(key);
+      seen.delete(key);
+      refresh();
+      await notify('已恢复 Kiro 原始聊天脚本。本版不再自动适配，聊天组件更新后会再尝试。');
+    }catch(e){void w.showErrorMessage('Kiro 翻译回退失败 · '+e.message);}
+  }
+  register('rollbackKiro',async()=>{
+    const items=compatible().map(x=>({label:description(x),ref:reference(x)}));
+    if(!items.length)return w.showInformationMessage('当前没有可回退的 Kiro 兼容适配。');
+    const item=items.length===1?items[0]:await w.showQuickPick(items,{title:'选择要回退的 Kiro 聊天组件'});
+    if(!item)return;
+    const action='回退本版';
+    if(await w.showWarningMessage('回退 Kiro 翻译适配？',{modal:true,detail:item.label+'\n恢复原始聊天脚本，仅暂停本版自动适配。可通过「启用原消息翻译按钮」重新启用。'},action)===action)
+      await revert(item.ref);
+  });
   async function manual(undo,retry=false){
     let item;
     try{
-      const items=targets().filter(x=>!retry||failed.has(keyOf(x))).map(x=>({label:labels[kind(x)],description:x.id+' · '+x.packageJSON.version,x}));
+      const items=targets().filter(x=>!retry||failed.has(keyOf(x))).map(x=>({label:labels[kind(x)],description:description(x),x}));
       if(!items.length)throw Error('当前扩展宿主未找到聊天扩展。');
       item=retry&&items.length===1?items[0]:await w.showQuickPick(items,{title:undo?'还原聊天扩展':'选择聊天扩展'});
       if(!item)return;
@@ -206,11 +277,13 @@ function registerAdapters(vscode,register,ctx){
       if(await w.showWarningMessage(action+' · '+item.description,{modal:true,detail:item.x.extensionPath+'\n'+
         (undo?'将还原此扩展并停止自动适配。':'将修改聊天脚本，可能触发完整性提示。可用「还原聊天扩展文件」撤销。')},action)!==action)return;
       if(retry&&!failed.has(keyOf(item.x)))return;
-      const changed=await adapt(item.x,ctx,undo,false);
+      const {changed,compat}=await adapt(item.x,ctx,undo?'restore':'manual');
+      if(undo)await ctx.globalState.update(keyOf(item.x),undefined);
+      else await saveCheck(item.x,compat);
       failed.delete(keyOf(item.x));
       refresh();
-      await ctx.globalState?.update(keyOf(item.x),undo?undefined:adapterVersion);
-      if(changed)await notify('已完成。');
+      if(changed&&compat)await notifyCompatibility(item.x);
+      else if(changed)await notify('已完成。');
       else void w.showInformationMessage('当前已是最新适配。');
     }catch(e){
       const entry=item&&failed.get(keyOf(item.x));
@@ -225,8 +298,8 @@ function registerAdapters(vscode,register,ctx){
   async function scan(recheck=false){
     if(!ctx.globalState||!ctx.globalStorageUri||vscode.workspace.isTrusted===false)return;
     const settings=vscode.workspace.getConfiguration('kiroTranslate');
-    const changed=[],errors=[];
-    const active=targets().filter(x=>!ctx.globalState.get(opt(x))&&settings.inspect(setting(x))?.globalValue!==false);
+    const changed=[],fallbacks=[],errors=[];
+    const active=targets().filter(x=>!ctx.globalState.get(opt(x))&&!ctx.globalState.get(skipped(x))&&settings.inspect(setting(x))?.globalValue!==false);
     if(asking)return;
     const fresh=active.filter(x=>ctx.globalState.get(consent(x))===undefined);
     if(fresh.length){
@@ -234,7 +307,7 @@ function registerAdapters(vscode,register,ctx){
       try{
         const allow='允许自动适配';
         const choice=await w.showWarningMessage('是否允许聊天翻译自动适配 '+fresh.map(x=>labels[kind(x)]).join('、')+'？',
-          {modal:true,detail:'将备份并修改上述扩展的聊天脚本，可能触发完整性提示。仅自动处理已验证版本。可用「还原聊天扩展文件」撤销，取消后仍可通过命令手动适配。'},allow);
+          {modal:true,detail:'将备份并修改上述扩展的聊天脚本，可能触发完整性提示。Kiro 新版在脚本结构匹配时也会自动适配，异常时可回退本版。Codex 和 Claude Code 仅自动适配已验证版本。可用「还原聊天扩展文件」撤销，取消后仍可手动适配。'},allow);
         for(const x of fresh)await ctx.globalState.update(consent(x),choice===allow);
       }finally{asking=false;}
       return scan(recheck);
@@ -244,11 +317,14 @@ function registerAdapters(vscode,register,ctx){
     refresh();
     for(const x of active){
       const key=keyOf(x);
-      if(!keys.has(key)||seen.has(key)||(!recheck && ctx.globalState.get(key)===adapterVersion))continue;
+      const prior=checked(x);
+      if(!keys.has(key)||seen.has(key)||(!recheck && (prior?.adapterVersion??prior)===adapterVersion))continue;
       seen.add(key);
       try{
-        if(await adapt(x,ctx,false,true))changed.push(labels[kind(x)]);
-        await ctx.globalState.update(key,adapterVersion);
+        const result=await adapt(x,ctx,'auto');
+        await saveCheck(x,result.compat);
+        if(result.changed&&result.compat)fallbacks.push(x);
+        else if(result.changed)changed.push(labels[kind(x)]);
       }catch(e){
         if(!seen.has(key))continue;
         const label=labels[kind(x)];
@@ -257,6 +333,9 @@ function registerAdapters(vscode,register,ctx){
         errors.push(label+' · '+e.message);
       }
     }
+    // Wait for the other adapters to finish before offering a window reload.
+    refreshRollback();
+    for(const x of fallbacks)if(checked(x)?.compat)void notifyCompatibility(x);
     if(errors.length)void w.showErrorMessage(errors.join('；'));
     if(changed.length)void notify('已备份并适配 '+changed.join('、')+'，可用「还原聊天扩展文件」分别撤销。');
   }

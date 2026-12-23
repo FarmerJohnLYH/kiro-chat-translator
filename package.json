@@ -1,8 +1,8 @@
 {
   "name": "kiro-chat-translator",
   "displayName": "Kiro Chat Translator · 离线多语翻译",
-  "description": "英中优先，长回复自动预译，点击显示并流式续译，离线多语回退。经同意后自动备份并适配已验证的 Kiro、Codex、Claude Code 聊天脚本。",
-  "version": "1.7.2",
+  "description": "英中优先，长回复自动预译，点击显示并流式续译，离线多语回退。经同意后备份并适配 Kiro、Codex、Claude Code。Kiro 新版可兼容适配和回退。",
+  "version": "1.7.3",
   "publisher": "YuanhaoLiu",
   "private": true,
   "license": "MIT",
@@ -112,6 +112,11 @@
       {
         "command": "kiroTranslate.enableInline",
         "title": "启用原消息翻译按钮",
+        "category": "Kiro Translate"
+      },
+      {
+        "command": "kiroTranslate.rollbackKiro",
+        "title": "回退 Kiro 翻译适配（仅当前版本）",
         "category": "Kiro Translate"
       },
       {
@@ -280,7 +285,7 @@
           "type": "boolean",
           "scope": "machine",
           "default": true,
-          "description": "首次检测到已验证的 Kiro 版本时自动备份并适配。关闭不会还原文件，请使用「还原聊天扩展文件」。"
+          "description": "允许后自动备份并适配 Kiro。新版聊天脚本结构匹配时也会启用，异常时可回退本版。关闭不会还原文件，请使用「还原聊天扩展文件」。"
         },
         "kiroTranslate.autoEnableCodex": {
           "type": "boolean",
@@ -325,7 +330,7 @@
   },
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node --test --test-concurrency=1 test/connection.test.js test/markdown.test.js test/sessions.test.js test/host.test.js test/status.test.js test/offline-queue.test.js test/pretranslate.test.js test/local-llm.test.js test/memory.test.js test/verified-download.test.js test/setup-lock.test.js test/ollama-runtime.test.js test/ollama-install.test.js test/model-setup.test.js",
+    "test": "node --test --test-concurrency=1 test/connection.test.js test/markdown.test.js test/sessions.test.js test/host.test.js test/status.test.js test/kiro-compat.test.js test/offline-queue.test.js test/pretranslate.test.js test/local-llm.test.js test/memory.test.js test/verified-download.test.js test/setup-lock.test.js test/ollama-runtime.test.js test/ollama-install.test.js test/model-setup.test.js",
     "vscode:prepublish": "npm run build",
     "package": "vsce package --no-dependencies --allow-missing-repository"
   },

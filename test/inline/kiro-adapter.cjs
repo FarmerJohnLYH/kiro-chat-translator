@@ -12,8 +12,8 @@ const fixture=fs.realpathSync(process.env.KT_KIRO_AGENT);
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
 const tmp=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'kt-desktop-')));
 const dir=path.join(tmp,'kiro.kiro-agent');
-const target={id:'kiro.kiroagent',extensionPath:dir,extensionUri:{scheme:'file'},
-  packageJSON:JSON.parse(fs.readFileSync(path.join(fixture,'package.json'),'utf8'))};
+const packageJSON=JSON.parse(fs.readFileSync(path.join(fixture,'package.json'),'utf8'));
+const target={id:packageJSON.publisher+'.'+packageJSON.name,extensionPath:dir,extensionUri:{scheme:'file'},packageJSON};
 const state=new Map(), commands={}, errors=[], notices=[];
 const editor={workspace:{isTrusted:true,getConfiguration:()=>({inspect:()=>({})})},
   extensions:{all:[target]},window:{
@@ -44,14 +44,20 @@ async function run(){
   await commands.undoInline();
   assert.deepEqual(digests(),original);
 
-  // Preserve the strict allowlist. A changed asset must still fail closed.
+  // An unrelated asset edit must not disable an otherwise compatible build.
   state.clear();
-  fs.appendFileSync(files[1].copy,'\n// local change');
+  fs.appendFileSync(files[1].copy,'\n// new build');
   const edited=digests();
   await activate();
-  assert.equal(errors.length,1);
-  assert.match(errors[0],/版本未验证/);
+  assert.deepEqual(errors,[]);
+  assert.match(notices.at(-1),/兼容模式/);
+  assert.ok(digests().every((h,i)=>h!==edited[i]));
+  await activate();
+  await commands.rollbackKiro();
+  assert.deepEqual(errors,[]);
   assert.deepEqual(digests(),edited);
-  console.log('Verified backup, activation, restart, restore and unknown build',original);
+  await activate();
+  assert.deepEqual(digests(),edited);
+  console.log('Verified backup, activation, restart, restore and compatibility rollback',target.id,packageJSON.version,original);
 }
 run().finally(()=>fs.rmSync(tmp,{recursive:true,force:true}));
